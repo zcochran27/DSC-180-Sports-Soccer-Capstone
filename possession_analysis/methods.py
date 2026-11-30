@@ -40,13 +40,13 @@ MIN_TRAIN_ROWS = 50
 # --- Strength before each match ---
 
 def add_prematch_elo(df: pd.DataFrame) -> pd.DataFrame:
-    """Reuse the team's Elo class with fixed defaults, recording ratings before results.
+    """Reuse the team's Elo functions with fixed defaults, recording ratings before results.
 
     Ratings start at 1500 in the first supplied season. Same-time matches all use
     ratings from before that timestamp. Scores update later ratings only; they are
     never direct regression inputs. Stored, potentially tuned Elo is overwritten.
     """
-    from ratings.models.elo import Elo
+    from ratings.models import elo
 
     required = {"match_id", "team_id", "opponent_id", "is_home", "team_goals",
                 "opponent_goals", "date", "year", "gender", "term"}
@@ -74,23 +74,24 @@ def add_prematch_elo(df: pd.DataFrame) -> pd.DataFrame:
     if home["_date"].isna().any():
         raise ValueError("Dates are required for pre-match Elo.")
     # Explicit constants make this experiment independent of ratings tuning files.
-    model = Elo(k=20.0, hfa=60.0, mov="none", carry=.75)
+    model = elo.new_model(k=20.0, hfa=60.0, mov="none", carry=.75)
     ratings, last_year = {}, None
     for _, group in home.sort_values(["_date", "match_id"]).groupby("_date", sort=True):
         if group["year"].nunique() != 1:
             raise ValueError("One timestamp belongs to multiple season years.")
         year = group["year"].iloc[0]
         if year != last_year:
-            model.start_season(year)
+            elo.start_season(model, year)
             last_year = year
         for row in group.itertuples(index=False):
-            ratings[(row.match_id, row.team_id)] = (model.r[row.team_id], model.r[row.opponent_id])
-            ratings[(row.match_id, row.opponent_id)] = (model.r[row.opponent_id], model.r[row.team_id])
+            own, opponent = elo.get_rating(model, row.team_id), elo.get_rating(model, row.opponent_id)
+            ratings[(row.match_id, row.team_id)] = (own, opponent)
+            ratings[(row.match_id, row.opponent_id)] = (opponent, own)
         for row in group.itertuples(index=False):
             goals = pd.to_numeric(pd.Series([row.team_goals, row.opponent_goals]), errors="coerce").to_numpy(float)
             if np.isfinite(goals).all() and (goals >= 0).all() and np.equal(goals, goals.round()).all():
-                model.update(SimpleNamespace(home=row.team_id, away=row.opponent_id, hg=goals[0], ag=goals[1],
-                                             hxg=np.nan, axg=np.nan))
+                elo.update(model, SimpleNamespace(home=row.team_id, away=row.opponent_id, hg=goals[0], ag=goals[1],
+                                                  hxg=np.nan, axg=np.nan))
     values = [ratings[(row.match_id, row.team_id)] for row in out.itertuples(index=False)]
     out[["team_elo", "opponent_elo"]] = values
     return out
