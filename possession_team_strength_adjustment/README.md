@@ -1,0 +1,59 @@
+# Possession / opponent-strength adjustment of player match stats (Poisson rate model)
+
+Makes a player's per-game counts comparable by removing the context of each game: the team's
+possession share, the opponent's strength (pre-match Elo) and home/away. The reference game is
+50% possession, an average-strength opponent and a neutral venue.
+
+## Design (within one season)
+- **Cohort:** every player-season 2021-2025 with at least 7 games of 15+ minutes (Fall regular
+  season, tournaments removed, outfield only). Seasons need not be consecutive.
+- **Split:** whole player-seasons held out, grouped by main team-season: 60% fit / 20% validation /
+  20% test (`within_season.split_player_seasons`).
+- **Own-team Elo is not adjusted:** it barely moves inside a season, so it cannot be learned here.
+- **Stats:** all 93 outfield volume stats (`stats.STATS`), including goals, assists, xG and xA.
+  The 8 combined stats in `stats.COMBINED` (np_goals, np_xg, failed_passes, failed_dribbles,
+  failed_offensive_duels, goals_minus_xg, xa_minus_assists, card_weight) are never fitted: they are
+  rebuilt from the adjusted parts. A stat (or position group) with too few events keeps its raw values.
+
+## Poisson rate model (`poisson_rate_model.py`)
+Per position group g, for player i in match m:
+
+    log mu_im = log(t_im / 90) + a_g + b_g' x_im
+
+- t = minutes played (offset, so the model describes a per-90 rate).
+- x = possession (exponent form `log(q/0.5)` or a spline in q) + `(opponent Elo - c)/100` + venue
+  (+1/2 home, -1/2 away). Every feature is 0 in the reference game.
+- Fitted by minimizing the minutes-weighted Poisson loss `sum w (e^eta - r*eta)` plus ridge
+  penalties on b (L-BFGS-B), with r = count per 90 and w = minutes share.
+- Settings (possession form, penalty 0.01 or 0.1) are picked on the validation fold.
+- Adjustment factor `f = clip(exp(-b_g' x), 0.5, 2)`, adjusted count = f x raw count. f = 1 when the
+  context is invalid or outside the training range, or the group has too little data.
+
+## Evaluation (`within_season.py`, test fold, model vs raw)
+Odd games predict even games (same profile estimator and shared context model for raw and adjusted); split-half
+reliability; game-to-game variability per player-season; within-player-season link of per-90 to
+possession and opponent Elo; possession and opponent swings; safety checks. All in `evaluation.py`.
+
+## Running
+1. `notebooks/00_build_fresh_data.ipynb`: builds `results/v2/player_match_{gender}.parquet` (only
+   when the source data changes).
+2. `notebooks/01_within_season_poisson_rate_model.ipynb`: set `RUN_FITS = True` to fit; per-stat
+   results go to `results/v3_within_season/<gender>/<stat>/`, and every raw and adjusted value
+   (`<stat>`, `<stat>_adj`) for each player-match 2021-2025 to
+   `results/v3_within_season/<gender>/adjusted_player_match.parquet`.
+3. Tests: `python -m pytest possession_team_strength_adjustment/tests`.
+
+## Files
+| File | Role |
+|---|---|
+| `poisson_rate_model.py` | the model: features, fitting, tuning, adjustment factors, save / load |
+| `within_season.py` | cohort, split, training + evaluation of each stat, result summaries |
+| `evaluation.py` | held-out-game scoring, consistency and context-removal checks |
+| `stats.py` | the 93 stats, the combined-stat formulas, and which possession share a stat depends on |
+| `data.py` | cleaning rules, saving and loading the player-match table |
+| `source_data.py`, `match_filter.py`, `rating_history.py` | database export, tournament filter, pre-match Elo rebuild |
+| `tests/` | pytest suite (`tests/synthetic.py` makes known-truth data) |
+
+Everything else (other methods M0-M3 and M5-M8, legacy versions, earlier notebooks, write-ups and
+results, and a full copy of the code before this cleanup in `archive/code_before_trim/`) is in
+`archive/` (local only, git-ignored). It is kept for reference and does not run against this folder.
