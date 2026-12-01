@@ -3,6 +3,9 @@
 Loads Wyscout v3 data for NCAA D1 men's and women's soccer into a MotherDuck (DuckDB) database
 and rolls season stats up across competitions by year and term (Fall / Spring).
 
+**Database schema:** [docs/SCHEMA.md](docs/SCHEMA.md) (diagrams of every table and how they join; renders on GitHub).
+For the interactive map, clone the repo and open `docs/schema_map.html` in a browser.
+
 ## Layout
 - `wyscout/api.py` - Wyscout API client (returns pandas DataFrames)
 - `wyscout/schema.sql` - idempotent DDL for schema `wyscout`
@@ -17,6 +20,8 @@ and rolls season stats up across competitions by year and term (Fall / Spring).
   - `archive/` - earlier versions and their results, reference only (git-ignored)
 - `ratings/` - team rating systems (Elo variants, pi-ratings, Glicko, Dixon-Coles, ridge) with tuning, evaluation and comparison to published rankings; see `ratings/README.md`
 - `chance_origins/` - finds where every shot's attack started (7 origin categories), writes `wyscout.chances`, `wyscout.chance_events` and per-match chance stats (total + per 90) on the match stat tables; see `chance_origins/README.md`
+- `phases_of_play/` - labels every event with its phase of play (set play, direct, transition, finish, build-up, chaotic, plus the defending mirror), writes `wyscout.phases` and `wyscout.event_phases`, and builds team / player per-phase stats (`stats.py`)
+- `schema_docs/` - regenerates `docs/SCHEMA.md` and `docs/schema_map.html` from the live database (`build.build(con)`)
 - `possession_analysis/` - fixed 50/50, learned-exponent and context-model possession adjustments, with chronological evaluation and a notebook; see `possession_analysis/README.md`
 
 ## Setup
