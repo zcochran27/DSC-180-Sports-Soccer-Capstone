@@ -51,7 +51,7 @@ def connect_source():
             os.environ["motherduck_token"] = previous
 
 
-def extract_gender(con, gender):
+def extract_gender(con, gender, stats=STATS):
     if gender not in {"female", "male"}:
         raise ValueError("gender must be female or male")
     columns = {row[0] for row in con.execute(
@@ -59,9 +59,9 @@ def extract_gender(con, gender):
     ).fetchall()}
     matches = con.execute(MATCH_SQL, [gender]).df()
     history, provenance = prematch_history(matches)
-    raw = data.load_raw(con, gender)
+    raw = data.load_raw(con, gender, stats)
     raw = attach_history(raw, history)
-    cleaned, counts, ledger = data.clean(raw, return_ledger=True)
+    cleaned, counts, ledger = data.clean(raw, stats, return_ledger=True)
     cleaned.attrs["rating_provenance"] = provenance
     cleaned.attrs["source"] = {"extracted_at_utc": datetime.now(timezone.utc).isoformat(),
                                "neutral_flag_available": "is_neutral" in columns,
@@ -78,7 +78,7 @@ def extract_gender(con, gender):
     ledger.to_parquet(export / "exclusion_ledger.parquet", index=False)
     report = {"gender": gender, "raw_rows": len(raw), "clean_rows": len(cleaned),
               "clean_matches": int(cleaned.match_id.nunique()), "counts": counts,
-              "raw_missing_by_stat": {stat: int(raw[stat].isna().sum()) for stat in STATS},
+              "raw_missing_by_stat": {stat: int(raw[stat].isna().sum()) for stat in stats},
               "rating_provenance": provenance, "source": cleaned.attrs["source"],
               "source_fingerprint": frame_fingerprint(raw),
               "limitations": ["Neutral venue information is absent unless explicitly supplied upstream.",
@@ -90,8 +90,9 @@ def extract_gender(con, gender):
     return report
 
 
-def export_fresh_data(genders=("female", "male")):
-    """Export and save each gender. Returns 0 on success, 1 on failure (driver details suppressed)."""
+def export_fresh_data(genders=("female", "male"), stats=STATS):
+    """Export and save each gender. stats: the stat columns to export (default STATS; add
+    stats.CHANCE_STATS for the chance stats). Returns 0 on success, 1 on failure (driver details suppressed)."""
     stage = "connect"
     try:
         with contextlib.redirect_stderr(io.StringIO()):
@@ -99,7 +100,7 @@ def export_fresh_data(genders=("female", "male")):
             try:
                 for gender in genders:
                     stage = "extract_" + gender
-                    extract_gender(con, gender)
+                    extract_gender(con, gender, stats)
             finally:
                 con.close()
     except Exception as error:

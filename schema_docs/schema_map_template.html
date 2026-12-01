@@ -1,0 +1,237 @@
+<title>wyscout_dev Schema Map</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: five columns left-to-right in the order data is built (reference -> matches -> events -> derived -> stats),
+   a detail panel beside the map that stacks below it on narrow screens. */
+:root {
+  --bg: #f4f6f4; --surface: #ffffff; --fg: #18201c; --muted: #5d6a63; --line: #c6cfca; --edge: #8a968f;
+  --accent: #1d7a4c; --accent-soft: #dcefe4; --hi: #b4590f;
+  --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f1412; --surface: #171e1b; --fg: #e3e9e5; --muted: #93a29a; --line: #313c37; --edge: #6d7a73;
+  --accent: #4cc48a; --accent-soft: #1d3329; --hi: #f0a35e; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f1412; --surface: #171e1b; --fg: #e3e9e5; --muted: #93a29a; --line: #313c37; --edge: #6d7a73;
+  --accent: #4cc48a; --accent-soft: #1d3329; --hi: #f0a35e; color-scheme: dark }
+
+body { background: var(--bg); color: var(--fg); font-family: var(--body); line-height: 1.45;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 24px 40px; }
+.wrap { max-width: 1480px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px; }
+h1 { font-family: var(--display); font-weight: 600; font-size: 1.7rem; margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+h1 code { font-family: var(--mono); font-weight: 500; font-size: 0.8em; color: var(--accent); }
+.sub { color: var(--muted); margin: 4px 0 0; max-width: 70ch; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+input[type="search"] { font: 14px var(--body); padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--surface); color: var(--fg); width: 260px; max-width: 100%; }
+input[type="search"]:focus-visible, button:focus-visible, label:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+label.toggle { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); font-size: 13px; cursor: pointer; }
+.main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 18px; align-items: start; }
+@media (max-width: 1000px) { .main { grid-template-columns: 1fr; } }
+.mapbox { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; min-width: 0; }
+svg.map { display: block; width: 100%; min-width: 1060px; height: auto; color: var(--fg); }
+.colhead { font: 600 11px var(--body); letter-spacing: 0.08em; text-transform: uppercase; fill: var(--muted); }
+.node { cursor: pointer; }
+.node rect { fill: var(--surface); stroke: var(--line); stroke-width: 1; }
+.node .nm { font: 500 12px var(--mono); fill: var(--fg); }
+.node .rc { font: 400 10.5px var(--body); fill: var(--muted); font-variant-numeric: tabular-nums; }
+.node .src { fill: var(--accent); }
+.node:hover rect { stroke: var(--accent); }
+.node.sel rect { stroke: var(--accent); stroke-width: 2; fill: var(--accent-soft); }
+.node.rel rect { stroke: var(--accent); }
+.node.dim { opacity: 0.28; }
+.node.match rect { stroke: var(--hi); stroke-width: 2; }
+.edge { fill: none; stroke: var(--edge); stroke-width: 1; opacity: 0.16; }
+.edges.off .edge { opacity: 0; }
+.edge.on { stroke: var(--accent); stroke-width: 1.6; opacity: 0.95 !important; }
+.elabel { font: 400 10px var(--mono); fill: var(--accent); }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px;
+  display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.panel h2 { font: 500 1.05rem var(--mono); margin: 0; overflow-wrap: anywhere; }
+.panel h3 { font: 600 11px var(--body); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px; }
+.facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; font-size: 13px; margin: 0; }
+.facts dt { color: var(--muted); } .facts dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.joins { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
+.joins li { display: flex; flex-direction: column; gap: 1px; }
+.joins button { all: unset; cursor: pointer; font-family: var(--mono); color: var(--accent); font-size: 12.5px; }
+.joins button:hover { text-decoration: underline; }
+.joins code { font-family: var(--mono); color: var(--muted); font-size: 11.5px; overflow-wrap: anywhere; }
+.cols { max-height: 340px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
+.cols table { border-collapse: collapse; width: 100%; font: 12px var(--mono); }
+.cols td { padding: 3px 8px; border-bottom: 1px solid var(--line); }
+.cols td:last-child { color: var(--muted); text-align: right; }
+.cols tr.k td:first-child { color: var(--accent); font-weight: 500; }
+.cols tr.hit td { background: var(--accent-soft); }
+.hint { color: var(--muted); font-size: 13px; margin: 0; }
+.notes { color: var(--muted); font-size: 12.5px; max-width: 95ch; display: flex; flex-direction: column; gap: 4px; }
+.notes p { margin: 0; }
+@media (prefers-reduced-motion: no-preference) { .edge, .node { transition: opacity .15s; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Schema map of <code>wyscout_dev.wyscout</code></h1>
+      <p class="sub">__N__ tables in the order they are built, left to right. Click a table to see what it joins to and all its columns. Lines are joins on shared id columns; the database declares no foreign keys.</p>
+    </div>
+    <div class="controls">
+      <input type="search" id="q" placeholder="Find a table or column, e.g. possession_id" aria-label="Find a table or column">
+      <label class="toggle"><input type="checkbox" id="all" checked> Show all links faintly</label>
+    </div>
+  </header>
+  <div class="main">
+    <figure class="mapbox" style="margin:0">
+      <svg class="map" id="map" role="img" aria-label="Tables of the wyscout schema grouped by layer, with lines for joins on shared id columns"></svg>
+    </figure>
+    <aside class="panel" id="panel" aria-live="polite"></aside>
+  </div>
+  <div class="notes">
+    <p>Row counts are DuckDB's estimates as of __DATE__. Regenerate with <code>schema_docs.build.build(con)</code>. A green dot marks a table written by a repo module (named when you click it); untagged tables come from the Wyscout loader or earlier pipelines.</p>
+    <p>Joins are inferred: <code>match_id</code> → matches, any <code>*team_id</code> → teams, player-like ids → players, <code>(match_id, event_id)</code> → events, and so on. Event-level tables also join on <code>match_id</code>, which is listed with the event link.</p>
+  </div>
+</div>
+
+<script id="schema" type="application/json">__SCHEMA__</script>
+<script>
+(function () {
+  // everything below is computed by schema_docs/build.py
+  const D = JSON.parse(document.getElementById("schema").textContent);
+  const S = D.tables, COLS = D.layers, SOURCE = D.sources;
+  const edges = new Map(D.edges.map(e => [e.from + ">" + e.to, e]));
+
+  // layout
+  const W = 1270, colW = 214, gapX = (W - 40 - colW * 5) / 4, nodeH = 40, gapY = 10, top = 46;
+  const maxN = Math.max(...COLS.map(c => c[1].length));
+  const H = top + maxN * (nodeH + gapY) + 10;
+  const pos = {};
+  COLS.forEach(([, list], ci) => {
+    const x = 20 + ci * (colW + gapX);
+    const y0 = top + ((maxN - list.length) * (nodeH + gapY)) / 2;
+    list.forEach((t, ri) => { pos[t] = { x, y: y0 + ri * (nodeH + gapY), col: ci }; });
+  });
+  const svg = document.getElementById("map");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const NS = "http://www.w3.org/2000/svg";
+  const el = (tag, attrs, parent) => { const n = document.createElementNS(NS, tag);
+    for (const k in attrs) n.setAttribute(k, attrs[k]); if (parent) parent.appendChild(n); return n; };
+
+  COLS.forEach(([name], ci) => {
+    const t = el("text", { x: 20 + ci * (colW + gapX), y: 26, class: "colhead" }, svg); t.textContent = name;
+  });
+  const gEdges = el("g", { class: "edges" }, svg);
+  const gLabels = el("g", {}, svg);
+  const gNodes = el("g", {}, svg);
+
+  function path(e) {
+    const a = pos[e.to], b = pos[e.from];          // line runs from the referenced table to the referencing one
+    const ay = a.y + nodeH / 2, by = b.y + nodeH / 2;
+    if (a.col === b.col) {                         // same column: loop out to the right
+      const x = a.x + colW, bulge = 34 + Math.abs(ay - by) * 0.12;
+      return `M${x} ${ay} C${x + bulge} ${ay} ${x + bulge} ${by} ${x} ${by}`;
+    }
+    const [l, r, ly, ry] = a.col < b.col ? [a, b, ay, by] : [b, a, by, ay];
+    const x1 = l.x + colW, x2 = r.x, dx = (x2 - x1) * 0.5;
+    return `M${x1} ${ly} C${x1 + dx} ${ly} ${x2 - dx} ${ry} ${x2} ${ry}`;
+  }
+  for (const e of edges.values()) {
+    if (!pos[e.from] || !pos[e.to]) continue;
+    e.node = el("path", { d: path(e), class: "edge" }, gEdges);
+  }
+
+  const fmt = n => n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(n >= 1e4 ? 0 : 1) + "k" : String(n);
+  const nodes = {};
+  for (const t in pos) {
+    const p = pos[t], info = S[t];
+    const g = el("g", { class: "node", transform: `translate(${p.x},${p.y})`, tabindex: 0, role: "button", "aria-label": t }, gNodes);
+    el("rect", { width: colW, height: nodeH, rx: 5 }, g);
+    const nm = el("text", { x: 10, y: 17, class: "nm" }, g); nm.textContent = t;
+    const rc = el("text", { x: 10, y: 32, class: "rc" }, g);
+    rc.textContent = `≈${fmt(info.rows)} rows · ${info.cols.length} cols`;
+    if (SOURCE[t]) {   // green dot: written by a repo module (named in the panel and the tooltip)
+      const d = el("circle", { cx: colW - 10, cy: 28.5, r: 3.5, class: "src" }, g);
+      el("title", {}, d).textContent = "Written by " + SOURCE[t];
+    }
+    g.addEventListener("click", () => select(t));
+    g.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); select(t); } });
+    nodes[t] = g;
+  }
+
+  const panel = document.getElementById("panel");
+  let current = null, query = "";
+
+  function joinSql(e) {
+    const a = e.from, b = e.to, pk = S[b].pk;
+    if (e.cols.length && pk.length && pk.every(k => e.cols.includes(k)))
+      return `${a} JOIN ${b} USING (${pk.join(", ")})`;
+    const c = e.cols.filter(x => x !== "match_id")[0] || e.cols[0];
+    const tk = pk.filter(k => k !== "match_id")[0] || pk[0];
+    const extra = e.cols.includes("match_id") && pk.includes("match_id") && c !== "match_id" ? ` AND ${a}.match_id = ${b}.match_id` : "";
+    return `${a} JOIN ${b} ON ${a}.${c} = ${b}.${tk}${extra}`;
+  }
+
+  function select(t) {
+    current = t;
+    gLabels.textContent = "";
+    const out = [], inc = [];
+    for (const e of edges.values()) {
+      if (!e.node) continue;
+      const on = e.from === t || e.to === t;
+      e.node.classList.toggle("on", on);
+      if (e.from === t) out.push(e); else if (e.to === t) inc.push(e);
+    }
+    const rel = new Set([...out.map(e => e.to), ...inc.map(e => e.from)]);
+    for (const n in nodes) {
+      nodes[n].classList.toggle("sel", n === t);
+      nodes[n].classList.toggle("rel", rel.has(n));
+      nodes[n].classList.toggle("dim", n !== t && !rel.has(n));
+    }
+    // label each linked table with the join column(s), just outside its box
+    for (const e of [...out, ...inc]) {
+      const other = e.from === t ? e.to : e.from, p = pos[other], me = pos[t];
+      const right = p.col < me.col || (p.col === me.col);
+      const txt = el("text", { x: right ? p.x + colW + 4 : p.x - 4, y: p.y - 3, class: "elabel",
+        "text-anchor": right ? "start" : "end" }, gLabels);
+      const cols = e.cols.filter(c => c !== "match_id" || e.cols.length === 1);
+      txt.textContent = cols.slice(0, 2).join(", ") + (cols.length > 2 ? ` +${cols.length - 2}` : "");
+    }
+    renderPanel(t, out, inc);
+  }
+
+  function renderPanel(t, out, inc) {
+    const info = S[t];
+    const keyset = new Set([...info.pk, ...out.flatMap(e => e.cols)]);
+    const q = query.toLowerCase();
+    const li = (e, other) => `<li><button data-t="${other}">${other}</button><code>${joinSql(e)}</code></li>`;
+    panel.innerHTML = `
+      <div><h2>${t}</h2>${SOURCE[t] ? `<p class="hint">Written by <code>${SOURCE[t]}/</code></p>` : ""}</div>
+      <dl class="facts">
+        <dt>Rows</dt><dd>≈${info.rows.toLocaleString()}</dd>
+        <dt>Columns</dt><dd>${info.cols.length}</dd>
+        <dt>Primary key</dt><dd>${info.pk.length ? `<code>${info.pk.join(", ")}</code>` : "none declared"}</dd>
+      </dl>
+      <div><h3>Points to (${out.length})</h3>${out.length ? `<ul class="joins">${out.map(e => li(e, e.to)).join("")}</ul>` : `<p class="hint">Nothing.</p>`}</div>
+      <div><h3>Referenced by (${inc.length})</h3>${inc.length ? `<ul class="joins">${inc.map(e => li(e, e.from)).join("")}</ul>` : `<p class="hint">Nothing.</p>`}</div>
+      <div><h3>Columns</h3><div class="cols"><table>${info.cols.map(([c, ty]) =>
+        `<tr class="${keyset.has(c) ? "k" : ""} ${q && c.toLowerCase().includes(q) ? "hit" : ""}"><td>${c}</td><td>${ty.toLowerCase()}</td></tr>`).join("")}</table></div></div>`;
+    panel.querySelectorAll("button[data-t]").forEach(b => b.addEventListener("click", () => select(b.dataset.t)));
+  }
+
+  document.getElementById("all").addEventListener("change", ev => gEdges.classList.toggle("off", !ev.target.checked));
+  document.getElementById("q").addEventListener("input", ev => {
+    query = ev.target.value.trim();
+    const q = query.toLowerCase();
+    for (const t in nodes) {
+      const hit = q && (t.includes(q) || S[t].cols.some(c => c[0].toLowerCase().includes(q)));
+      nodes[t].classList.toggle("match", !!hit);
+    }
+    if (current) select(current);
+  });
+  select("event_phases");
+})();
+</script>

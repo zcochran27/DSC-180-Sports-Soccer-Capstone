@@ -47,6 +47,18 @@ In the tables, formulas use bare stat names: `xg_shot` means the `total_xg_shot`
 | `percent_risky_pass_index` | percent (0-100) | `100 * through_passes + smart_passes + key_passes / passes` | both | Categories overlap (a pass can be several), so this is an index, not a strict share of unique passes. |
 | `ratio_box_touch_per_final_third_pass` | ratio | `touch_in_box / passes_to_final_third` | both | Box touches per pass into the final third; can exceed 1. |
 
+## Chance Origins
+
+| Column(s) | Type | Formula | Scope | Notes |
+|---|---|---|---|---|
+| `percent_turnover_chance_share` | percent (0-100) | `100 * turnover_chances / chances` | team | Share of the team's chances that start with the opponent losing the ball (intercepted pass or tackle). |
+| `percent_turnover_chance_share_against` | percent (0-100) | `100 * turnover_chances_against / chances_against` | team |  |
+| `percent_set_piece_chance_share` | percent (0-100) | `100 * set_piece_chances / chances` | team | Corners and free kicks only (throw-ins are a separate origin category). |
+| `percent_set_piece_chance_share_against` | percent (0-100) | `100 * set_piece_chances_against / chances_against` | team |  |
+| `ratio_xg_per_chance` | ratio | `chance_xg / chances` | team | One rebound chain is one chance; its xG is the best shot's. |
+| `ratio_xg_per_chance_against` | ratio | `chance_xg_against / chances_against` | team |  |
+| `ratio_touches_per_chance_involved` | ratio | `chance_touches / chances_involved` | player | How many counted touches the player has in each chance they are involved in. |
+
 ## Passing
 
 | Column(s) | Type | Formula | Scope | Notes |

@@ -47,6 +47,16 @@ STATS = [
     "fouls", "fouls_suffered", "yellow_cards", "red_cards", "direct_red_cards", "offsides",
 ]
 
+# Chance stats built from event data by chance_origins/ (columns total_<stem> in player_match_stats).
+# Not part of STATS, so existing results stay reproducible: pass STATS + CHANCE_STATS to include them
+# (INCLUDE_CHANCE_STATS flag in notebooks 00 and 01).
+CHANCE_STATS = [
+    "chances_involved", "chance_touches", "chance_xg_involved",
+    "opp_chances_involved", "opp_chance_touches", "opp_chance_xg_involved", "opp_chance_missed_def_duels",
+    "chances_started", "chances_started_xg", "turnover_chances_lost", "turnover_chances_lost_xg",
+    "turnover_chances_won", "turnover_chances_won_xg", "set_piece_chances_taken", "set_piece_chances_taken_xg",
+]
+
 # The 23 stats of the first pilot (kept for quick runs).
 PILOT_STATS = [
     "interceptions", "defensive_duels", "defensive_duels_won", "clearances", "recoveries",
@@ -98,10 +108,19 @@ PART_OF = [
 
 OWN_EXPOSURE = {"passes", "forward_passes", "progressive_passes", "passes_to_final_third",
                 "long_passes", "received_pass", "touch_in_box", "shots", "shots_on_target",
-                "key_passes", "dribbles", "offensive_duels"}
+                "key_passes", "dribbles", "offensive_duels",
+                # chance stats: the team's own chances / the player losing the ball on their own ball
+                "chances_involved", "chance_touches", "chance_xg_involved", "chances_started",
+                "chances_started_xg", "set_piece_chances_taken", "set_piece_chances_taken_xg",
+                "turnover_chances_lost", "turnover_chances_lost_xg"}
 OPPONENT_EXPOSURE = {"interceptions", "defensive_duels", "defensive_duels_won", "clearances",
-                     "shots_blocked", "sliding_tackles"}
-CONTINUOUS = {"xg_shot", "xg_assist", "np_xg"}      # not whole numbers; everything else is a count
+                     "shots_blocked", "sliding_tackles",
+                     # chance stats: the opponent's chances / winning the opponent's ball
+                     "opp_chances_involved", "opp_chance_touches", "opp_chance_xg_involved",
+                     "opp_chance_missed_def_duels", "turnover_chances_won", "turnover_chances_won_xg"}
+CONTINUOUS = {"xg_shot", "xg_assist", "np_xg",      # not whole numbers; everything else is a count
+              "chance_xg_involved", "opp_chance_xg_involved", "chances_started_xg", "turnover_chances_lost_xg",
+              "turnover_chances_won_xg", "set_piece_chances_taken_xg"}
 
 
 def exposure(stat):

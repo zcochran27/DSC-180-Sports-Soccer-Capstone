@@ -236,6 +236,9 @@ def run_scope(con, scope: str, include_friendlies: bool, source: str = "season")
     L.upsert(con, "stat_formulas", pd.DataFrame(formula_rows))
     methods = pd.Series([f["method"] for f in formulas.values()]).value_counts().to_dict()
     result = rollup(df, key, formulas)
+    from chance_origins.rollup import add_chance_stats  # chance stats come from match rows, see chance_origins/
+    result, chance_rows = add_chance_stats(con, result, scope, include_friendlies)
+    L.upsert(con, "stat_formulas", pd.DataFrame(chance_rows))
     result, derived_rows = D.add_derived(result, scope)  # engineered stats, see wyscout/DERIVED_STATS.md
     if scope == "team":
         result, rel_rows = D.add_relative_team(con, result, include_friendlies)

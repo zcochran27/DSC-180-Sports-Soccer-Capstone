@@ -15,6 +15,7 @@ A stat may belong to more than one group on purpose (e.g. `progressive_run` is b
 |---|---|---|---|---|
 | [Shooting](#shooting) | 10 | 11 | 9 | 9 |
 | [Chance Creation](#chance-creation) | 12 | 15 | 6 | 7 |
+| [Chance Origins](#chance-origins) | 42 | 15 | 6 | 1 |
 | [Passing](#passing) | 11 | 11 | 7 | 7 |
 | [Progression](#progression) | 11 | 13 | 5 | 6 |
 | [Dribbling](#dribbling) | 8 | 9 | 5 | 6 |
@@ -68,6 +69,25 @@ A stat may belong to more than one group on purpose (e.g. `progressive_run` is b
 | `percent_cross_share` | percent (0-100) | both | `100 * crosses / passes` |
 | `percent_risky_pass_index` | percent (0-100) | both | `100 * through_passes + smart_passes + key_passes / passes` |
 | `ratio_box_touch_per_final_third_pass` | ratio | both | `touch_in_box / passes_to_final_third` |
+
+## Chance Origins
+
+### Raw stats
+
+- **Team only:** `chances`, `chance_xg`, `chance_goals`, `turnover_chances`, `turnover_chances_xg`, `set_piece_chances`, `set_piece_chances_xg`, `chances_corner`, `chance_xg_corner`, `chances_free_kick`, `chance_xg_free_kick`, `chances_throw_in`, `chance_xg_throw_in`, `chances_goalkeeper_distribution`, `chance_xg_goalkeeper_distribution`, `chances_intercepted_pass`, `chance_xg_intercepted_pass`, `chances_tackle`, `chance_xg_tackle`, `chances_recovery_other`, `chance_xg_recovery_other`, `chances_against`, `chance_xg_against`, `chance_goals_against`, `turnover_chances_against`, `turnover_chances_xg_against`, `set_piece_chances_against`, `set_piece_chances_xg_against`, `chances_corner_against`, `chance_xg_corner_against`, `chances_free_kick_against`, `chance_xg_free_kick_against`, `chances_throw_in_against`, `chance_xg_throw_in_against`, `chances_goalkeeper_distribution_against`, `chance_xg_goalkeeper_distribution_against`, `chances_intercepted_pass_against`, `chance_xg_intercepted_pass_against`, `chances_tackle_against`, `chance_xg_tackle_against`, `chances_recovery_other_against`, `chance_xg_recovery_other_against`
+- **Player only:** `chances_involved`, `chance_touches`, `chance_xg_involved`, `opp_chances_involved`, `opp_chance_touches`, `opp_chance_xg_involved`, `opp_chance_missed_def_duels`, `chances_started`, `chances_started_xg`, `turnover_chances_lost`, `turnover_chances_lost_xg`, `turnover_chances_won`, `turnover_chances_won_xg`, `set_piece_chances_taken`, `set_piece_chances_taken_xg`
+
+### Engineered stats
+
+| Column(s) | Type | Scope | Formula |
+|---|---|---|---|
+| `percent_turnover_chance_share` | percent (0-100) | team | `100 * turnover_chances / chances` |
+| `percent_turnover_chance_share_against` | percent (0-100) | team | `100 * turnover_chances_against / chances_against` |
+| `percent_set_piece_chance_share` | percent (0-100) | team | `100 * set_piece_chances / chances` |
+| `percent_set_piece_chance_share_against` | percent (0-100) | team | `100 * set_piece_chances_against / chances_against` |
+| `ratio_xg_per_chance` | ratio | team | `chance_xg / chances` |
+| `ratio_xg_per_chance_against` | ratio | team | `chance_xg_against / chances_against` |
+| `ratio_touches_per_chance_involved` | ratio | player | `chance_touches / chances_involved` |
 
 ## Passing
 
