@@ -16,6 +16,7 @@ and rolls season stats up across competitions by year and term (Fall / Spring).
   - `notebooks/` - `00_data_and_setup`, one notebook per method family (`01_minutes_shrinkage` ... `06_gru_sequence`), `07_method_comparison`, `08_use_final_model`
   - `archive/` - earlier versions and their results, reference only (git-ignored)
 - `ratings/` - team rating systems (Elo variants, pi-ratings, Glicko, Dixon-Coles, ridge) with tuning, evaluation and comparison to published rankings; see `ratings/README.md`
+- `chance_origins/` - finds where every shot's attack started (7 origin categories), writes `wyscout.chances`, `wyscout.chance_events` and per-match chance stats (total + per 90) on the match stat tables; see `chance_origins/README.md`
 - `possession_analysis/` - fixed 50/50, learned-exponent and context-model possession adjustments, with chronological evaluation and a notebook; see `possession_analysis/README.md`
 
 ## Setup

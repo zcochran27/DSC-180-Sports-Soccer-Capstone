@@ -301,6 +301,34 @@ CREATE TABLE IF NOT EXISTS possessions (
     PRIMARY KEY (match_id, possession_id)
 );
 
+-- ── Chances (built by chance_origins/, see chance_origins/README.md) ──────────────
+
+-- One row per chance: a shot (rebound chains collapsed to one) or an own goal, with its origin event.
+CREATE TABLE IF NOT EXISTS chances (
+    match_id BIGINT, shot_event_id BIGINT, period VARCHAR, shot_event_num INTEGER,
+    team_id BIGINT, opponent_team_id BIGINT, shot_player_id BIGINT, shot_x DOUBLE, shot_y DOUBLE,
+    chance_xg DOUBLE, chance_goal BOOLEAN, chance_on_target BOOLEAN, is_own_goal BOOLEAN,
+    n_shots_in_chain INTEGER, root_shot_event_id BIGINT, last_shot_event_id BIGINT,
+    origin_event_id BIGINT, origin_type_primary VARCHAR, origin_category VARCHAR, origin_team_id BIGINT,
+    origin_player_id BIGINT, origin_x DOUBLE, origin_y DOUBLE, origin_possession_id BIGINT,
+    is_set_piece BOOLEAN, turnover BOOLEAN, turnover_player_id BIGINT, turnover_starter_id BIGINT,
+    events_to_shot INTEGER, seconds_to_shot DOUBLE,
+    PRIMARY KEY (match_id, shot_event_id)
+);
+
+-- Every event between a chance's origin and its last shot (the event -> chance map, with features).
+CREATE TABLE IF NOT EXISTS chance_events (
+    match_id BIGINT, shot_event_id BIGINT, event_id BIGINT, team_id BIGINT, player_id BIGINT,
+    side VARCHAR, type_primary VARCHAR, period VARCHAR, event_num INTEGER, order_in_chance INTEGER,
+    events_before_shot INTEGER, seconds_before_shot DOUBLE, is_origin BOOLEAN, is_shot BOOLEAN,
+    is_last_shot BOOLEAN, is_shot_assist BOOLEAN, is_turnover BOOLEAN, counts_as_touch BOOLEAN,
+    is_missed_def_duel BOOLEAN, loc_x DOUBLE, loc_y DOUBLE, end_x DOUBLE, end_y DOUBLE,
+    origin_category VARCHAR, chance_xg DOUBLE, chance_goal BOOLEAN,
+    PRIMARY KEY (match_id, shot_event_id, event_id)
+);
+-- Chance stat columns (total_* / average_*) on player_match_stats and team_match_stats are added by
+-- chance_origins.store.ensure_tables.
+
 -- ── Ops ──────────────────────────────────────────────────────────────────────
 
 -- Makes the loader resumable and remembers 403 (not licensed) / 404 so they aren't retried.
