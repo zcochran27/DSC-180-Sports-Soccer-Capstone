@@ -26,11 +26,13 @@ from pathlib import Path
 
 import pandas as pd
 
+from chance_origins import match_stats as _chance_stems  # chance stat names (per-match columns)
+
 PENALTY_XG = 0.76   # xg_shot includes penalties; a lone penalty is worth exactly 0.76 xG
 MIN_DEN = 10        # default minimum summed denominator before a rate is reported
 
 # Group names, in display order.
-GROUPS = ["Shooting", "Chance Creation", "Passing", "Progression", "Dribbling", "Duels", "Aerial",
+GROUPS = ["Shooting", "Chance Creation", "Chance Origins", "Passing", "Progression", "Dribbling", "Duels", "Aerial",
           "Defending", "Pressing & Recovery", "Ball Security", "Discipline", "Goalkeeping",
           "Results", "Territory & Dominance", "Playing Time"]
 
@@ -120,6 +122,18 @@ REGISTRY: list[Derived] = [
         note=OVERLAP),
     ratio("box_touch_per_final_third_pass", ["Chance Creation", "Progression"], "both", "touch_in_box",
           "passes_to_final_third", note="Box touches per pass into the final third; can exceed 1."),
+    # ---- Chance origins (totals summed from per-match chance stats, see chance_origins/) ----
+    pct("turnover_chance_share", "Chance Origins", "team", "turnover_chances", "chances",
+        note="Share of the team's chances that start with the opponent losing the ball (intercepted pass or tackle)."),
+    pct("turnover_chance_share_against", "Chance Origins", "team", "turnover_chances_against", "chances_against"),
+    pct("set_piece_chance_share", "Chance Origins", "team", "set_piece_chances", "chances",
+        note="Corners and free kicks only (throw-ins are a separate origin category)."),
+    pct("set_piece_chance_share_against", "Chance Origins", "team", "set_piece_chances_against", "chances_against"),
+    ratio("xg_per_chance", "Chance Origins", "team", "chance_xg", "chances",
+          note="One rebound chain is one chance; its xG is the best shot's."),
+    ratio("xg_per_chance_against", "Chance Origins", "team", "chance_xg_against", "chances_against"),
+    ratio("touches_per_chance_involved", "Chance Origins", "player", "chance_touches", "chances_involved",
+          note="How many counted touches the player has in each chance they are involved in."),
     # ---- Passing / progression ----
     pct("forward_pass_share", ["Passing", "Progression"], "both", "forward_passes",
         "forward_passes + lateral_passes + back_passes", note=DIR_NOTE),
@@ -306,6 +320,7 @@ BASE_GROUPS: dict[str, dict[str, list[str]]] = {
         both="assists shot_assists shot_on_target_assists key_passes successful_key_passes smart_passes "
              "successful_smart_passes through_passes successful_through_passes crosses successful_crosses corners",
         player="xg_assist second_assists third_assists"),
+    "Chance Origins": _g(team=" ".join(_chance_stems.TEAM_STEMS), player=" ".join(_chance_stems.PLAYER_STEMS)),
     "Passing": _g(
         both="passes successful_passes lateral_passes successful_lateral_passes back_passes successful_back_passes "
              "long_passes successful_long_passes received_pass linkup_plays successful_linkup_plays"),
