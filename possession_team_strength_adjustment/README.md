@@ -14,6 +14,9 @@ possession share, the opponent's strength (pre-match Elo) and home/away. The ref
   The 8 combined stats in `stats.COMBINED` (np_goals, np_xg, failed_passes, failed_dribbles,
   failed_offensive_duels, goals_minus_xg, xa_minus_assists, card_weight) are never fitted: they are
   rebuilt from the adjusted parts. A stat (or position group) with too few events keeps its raw values.
+- **Chance stats (optional):** `stats.CHANCE_STATS` (15 stats from `chance_origins/`, e.g. chances involved,
+  turnover chances lost / won) are not in `STATS`; set `INCLUDE_CHANCE_STATS = True` in notebooks 00 and 01 to
+  export and fit them too.
 
 ## Poisson rate model (`poisson_rate_model.py`)
 Per position group g, for player i in match m:
