@@ -21,6 +21,7 @@ For the interactive map, clone the repo and open `docs/schema_map.html` in a bro
 - `ratings/` - team rating systems (Elo variants, pi-ratings, Glicko, Dixon-Coles, ridge) with tuning, evaluation and comparison to published rankings; see `ratings/README.md`
 - `chance_origins/` - finds where every shot's attack started (7 origin categories), writes `wyscout.chances`, `wyscout.chance_events` and per-match chance stats (total + per 90) on the match stat tables; see `chance_origins/README.md`
 - `phases_of_play/` - labels every event with its phase of play (set play, direct, transition, finish, build-up, chaotic, plus the defending mirror), writes `wyscout.phases` and `wyscout.event_phases`, and builds team / player per-phase stats (`stats.py`)
+- [`vaep/`](vaep/README.md) - converts Wyscout events into actions, estimates scoring and conceding probabilities, and computes action values from their changes.
 - `schema_docs/` - regenerates `docs/SCHEMA.md` and `docs/schema_map.html` from the live database (`build.build(con)`)
 - `possession_analysis/` - fixed 50/50, learned-exponent and context-model possession adjustments, with chronological evaluation and a notebook; see `possession_analysis/README.md`
 
@@ -47,3 +48,11 @@ Open the notebooks in `ratings/notebooks/` (see `ratings/README.md`): tuning, he
 ## Possession adjustment
     python -m possession_analysis.normalize --gender female --year 2025
 Then open `possession_analysis/notebooks/01_possession_normalization.ipynb`.
+
+## VAEP action valuation
+
+The [VAEP README](vaep/README.md) covers the read-only export, chronological model study, and notebooks.
+
+## AI Use Statement
+
+We used AI tools to help organize our Quarter 1 repository, implement and debug parts of the code, and draft documentation. For example, AI helped organize the VAEP pipeline into modules for event preprocessing, model training, and action valuation. It also helped us write checks for how action values join back to the original Wyscout events. Our team made the study design decisions, including which matches to include, which models and action windows to compare, and how to evaluate performance on held-out matches. We reviewed and tested the AI-assisted code and drew our own conclusions from the results.
