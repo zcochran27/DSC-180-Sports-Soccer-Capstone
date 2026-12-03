@@ -14,7 +14,9 @@ from pathlib import Path
 import sys
 
 ROOT=Path(__file__).resolve().parent
-DEFAULT_OUTPUT=ROOT/'data/raw/men2019_2024'
+# The database holds Fall 2021+ only since 2026-12-03, so new extractions go to a new folder.
+# data/raw/men2019_2024 is the saved Fall 2019-2024 + Spring 2021 run (its manifest keeps the old SQL).
+DEFAULT_OUTPUT=ROOT/'data/raw/men2021_2024'
 EVENT_COLUMNS=('match_id event_id period minute second match_timestamp team_id opponent_team_id player_id '
  'type_primary type_secondary loc_x loc_y possession_id possession_event_index related_event_id pass_accurate '
  'pass_end_location_x pass_end_location_y carry_end_location_x carry_end_location_y shot_is_goal shot_on_target '
@@ -27,9 +29,9 @@ SCOPE_SQL="""SELECT DISTINCT m.match_id,m.comp_id,m.season_id,m.date_utc::VARCHA
 FROM wyscout_dev.wyscout.matches m
 JOIN wyscout_dev.wyscout.season_terms st USING(season_id,comp_id)
 JOIN wyscout_dev.wyscout.competitions c USING(comp_id)
-WHERE st.year BETWEEN 2019 AND 2024 AND st.kind='regular'
+WHERE st.year BETWEEN 2021 AND 2024 AND st.kind='regular'
  AND c.gender='male' AND c.division_level=1 AND m.status='Played'
- AND (st.term='Fall' OR (st.year=2021 AND st.term='Spring'))"""
+ AND st.term='Fall'"""
 
 MANIFEST_SQL=f"""WITH scope AS ({SCOPE_SQL}),counts AS (
  SELECT e.match_id,count(*) expected_rows,count_if(e.period='1H') first_half,
@@ -95,11 +97,11 @@ def run(output):
             for g in games:
                 g['split']=split_for_year(g['year'])
                 for key in ('match_id','comp_id','season_id','home_team_id','away_team_id'):g[key]=str(g[key])
-            manifest=dict(scope='All eligible men NCAA D1 Fall 2019–2024 plus Spring 2021',
+            manifest=dict(scope='All eligible men NCAA D1 Fall 2021–2024',
                 extracted_on=date.today().isoformat(),scope_sql=SCOPE_SQL,manifest_sql=MANIFEST_SQL,
                 inclusion='Played regular-duration matches; >=800 stored events; both regulation halves',
                 coverage=coverage,matches=games,
-                split='train 2019–2022 including Spring 2021; validation 2023; test 2024',
+                split='train 2021–2022; validation 2023; test 2024',
                 windows=[[3,10],[5,10],[3,5],[3,15]],
                 code_sha256=file_hash(Path(__file__)))
             temporary=path.with_suffix('.partial')

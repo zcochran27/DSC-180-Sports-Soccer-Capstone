@@ -68,6 +68,8 @@ python -m unittest discover -s vaep/tests -v
 
 The historical run retained 7,436 matches and 9,404,650 common-cohort actions from men's Fall 2019–2024 and Spring 2021. Models trained through 2022, used 2023 for validation, and used 2024 for the held-out assessment. Early-season coverage is sparse. The full-data 3-context/10-horizon model reduced 2024 Brier loss by 2.28% for scoring and 4.54% for conceding versus the 24-match training control.
 
+> **Data no longer in the database (2026-12-03).** 2019, 2020 and Spring 2021 were removed from MotherDuck, so the numbers above describe the saved run and cannot be reproduced from `wyscout_dev`. `extract_multiseason.py` now selects men's Fall 2021–2024 only and writes to `data/raw/men2021_2024` by default. A fresh extraction would train on Fall 2021–2022, so its results would differ from the run above. The other multi-season scripts and notebook 02 still default to the saved `men2019_2024*` folders, so the saved run still loads. Pass `--raw` / `--dataset` / `--output` to use a new extraction. The pre-cleanup data is in `wyscout_dev_backup_20261203`.
+
 ## Event-level integration
 
 Join the primary `(game_id, source_event_id)` of a converted action to `wyscout.events(match_id, event_id)`. A consolidated duel receives a single value on the primary source event. Preserve missing values as SQL `NULL`. The valuation code swaps the predecessor probabilities when possession perspective changes and applies explicit goal, gap, and restart rules.
@@ -78,9 +80,12 @@ The `final_310` pipeline writes its event values locally. Raw exports and genera
 
 ## Player and team stats in MotherDuck
 
-The published VAEP is the `final_310` values, unchanged: men's and women's D1, every regular-season term with
-event data from Fall 2019 to Fall 2026 (27,946 matches with values: 10,739 men's, 17,348 women's; 38,177,893
-valued actions). `final_values.py` adds the ids and action columns his event files don't carry: it re-runs the same
+The published VAEP is the `final_310` values, unchanged: men's and women's D1, Fall 2021 to Fall 2026
+(26,333 matches with values: 9,981 men's, 16,352 women's; 35,758,209 valued actions). The values were
+originally published for every regular-season term from Fall 2019 (28,087 matches, 38,177,893 valued actions);
+the 2019–2020 and Spring rows were deleted from MotherDuck on 2026-12-03 along with the rest of that data
+(the database now holds 2021+ Fall only), and nothing was re-run. Local `final_310` exports and the
+models still include those terms. `final_values.py` adds the ids and action columns his event files don't carry: it re-runs the same
 conversion `final_310` runs (`final_310.is_complete_match` + `convert.convert_events` on his snapshot in
 `vaep/data/raw/final_310/`) and attaches his values by `event_id`. Every value in his files lands on a converted
 action's primary source event; the build stops if one doesn't. His files have no scoring / conceding

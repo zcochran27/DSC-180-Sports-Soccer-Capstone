@@ -57,8 +57,9 @@ the attacker's `offensive_duel` / `dribble` row each get the same `p_beat`, `p_r
 `duel_role` and `related_event_id` (the other row of the same duel).
 
 - `source = 'out_of_fold'`: 2021-2025 Fall regular cohort (the evaluated predictions).
-- `source = 'fold_average'`: every other match with events (other Fall years, Spring, tournaments; user: "cohort +
-  score the rest"), scored with the mean of the 5 fold models (`scoring.py`). These rows are outside what the
+- `source = 'fold_average'`: every other match with events (Fall 2026 and tournaments; user: "cohort + score the
+  rest"), scored with the mean of the 5 fold models (`scoring.py`). Rows for pre-2021 and Spring matches were
+  deleted with that data on 2026-12-03. These rows are outside what the
   model was trained and checked on. A first batch of older men's matches showed recovery at 16% observed against
   22% predicted, so filter on `source` when that matters.
 - Not scored: duels whose defender is a goalkeeper or has no position, or that have no location or timestamp.

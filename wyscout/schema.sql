@@ -345,12 +345,13 @@ CREATE TABLE IF NOT EXISTS ingest_log (
 -- ── Season rollups across competitions (built by season_rollup.py) ───────────
 
 -- One row per season: parsed year / Fall-Spring term. kind: regular / friendly / cancelled.
+-- Scope: only Fall seasons from 2021 on are kept (wyscout.load skips the rest), so term is always Fall.
 CREATE TABLE IF NOT EXISTS season_terms (
     season_id    BIGINT PRIMARY KEY,
     comp_id      BIGINT,
     name         VARCHAR,
     year         INTEGER,
-    term         VARCHAR,            -- Fall / Spring / Full / Unknown
+    term         VARCHAR,            -- parser can return Fall / Spring / Full / Unknown; only Fall is stored
     kind         VARCHAR,
     term_source  VARCHAR             -- name or dates
 );

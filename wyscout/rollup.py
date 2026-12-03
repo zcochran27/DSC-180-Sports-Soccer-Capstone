@@ -2,7 +2,8 @@
 
 A Wyscout season belongs to a single competition, so a team that plays a conference schedule,
 non-conference matches and a tournament in the same fall has three season-stat rows. This
-combines them into one row per (entity, year, term) where term is Fall or Spring.
+combines them into one row per (entity, year, term). The database only holds Fall seasons
+from 2021 on (wyscout.load skips the rest), so in practice term is always Fall.
 
 Run (after wyscout.load --stages season-stats):
     python -m wyscout.rollup                 # team and player rollups + validation
@@ -28,6 +29,7 @@ rollup by wyscout.derived; see wyscout/DERIVED_STATS.md and the origin='derived'
 Season name -> (year, term): "2025 Fall", "Spring 2021" use the name. Plain years ("2019") are
 classed by the season's dates (ends by June = Spring, starts July or later = Fall, else Full).
 "CANCELLED" seasons are dropped; "Friendlies" seasons are dropped unless --include-friendlies.
+The same parse decides what wyscout.load keeps: in_scope() = year >= 2021 and term Fall.
 """
 from __future__ import annotations
 
@@ -64,6 +66,9 @@ PCT_OVERRIDES = {"shots_on_target": ("shots_on_target", "shots"),
                  "new_successful_dribbles": ("new_successful_dribbles", "dribbles"),
                  "win": (None, None)}  # no wins column; percent_win is exact as a matches-weighted mean
 MIN_FIT = 0.95
+# Database scope: only these seasons are loaded (see in_scope).
+FIRST_YEAR = 2021
+KEEP_TERMS = {"Fall"}
 
 
 # --- Season name -> year / term ---
@@ -90,6 +95,15 @@ def parse_season(name: str, start, end) -> dict:
         source = "dates"
     return {"year": int(year.group()) if year else None, "term": term, "kind": kind,
             "term_source": source}
+
+
+def in_scope(parsed: dict) -> bool:
+    """True if a parsed season is kept in the database: Fall terms from FIRST_YEAR on.
+
+    Pre-2021 and Spring seasons were removed from wyscout_dev on 2026-12-03 (backup:
+    wyscout_dev_backup_20261203) and the loader skips them, so they are never re-ingested.
+    """
+    return parsed["year"] is not None and parsed["year"] >= FIRST_YEAR and parsed["term"] in KEEP_TERMS
 
 
 def build_season_terms(con) -> pd.DataFrame:
