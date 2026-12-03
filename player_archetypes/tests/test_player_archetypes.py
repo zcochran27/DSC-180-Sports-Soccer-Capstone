@@ -56,8 +56,7 @@ def test_minimum_minutes_filter():
 def test_shares_sum_to_one_and_few_events_get_group_mean():
     data = toy_data()
     p = player_data.build_profiles(data, min_minutes=0)
-    X, blocks, rows, few = features.feature_table(p, data["cluster_definitions"], "female", GROUP, "shares")
-    assert np.allclose(X[blocks["volume"]].sum(axis=1), 1)
+    X, blocks, rows, few = features.feature_table(p, data["cluster_definitions"], "female", GROUP)
     for event_type in features.EVENT_TYPES:
         assert np.allclose(X[blocks[event_type]].sum(axis=1), 1)
     # player 2 has 2 defensive duels (< 5) -> the mean of the players with enough (player 1 has none -> uniform)
@@ -70,52 +69,8 @@ def test_shares_sum_to_one_and_few_events_get_group_mean():
 def test_per90_volume():
     data = toy_data()
     p = player_data.build_profiles(data, min_minutes=0)
-    X, _, rows, _ = features.feature_table(p, data["cluster_definitions"], "female", GROUP, "per90")
+    X, _, rows, _ = features.feature_table(p, data["cluster_definitions"], "female", GROUP)
     assert np.isclose(X.loc[rows.player_id == 1, "volume:pass"].iloc[0], 50 / 135 * 90)
-
-
-def test_standardize_and_block_weights():
-    rng = np.random.default_rng(0)
-    X = pd.DataFrame(rng.normal(3, 2, size=(500, 6)), columns=list("abcdef"))
-    X["f"] = 1.0                                         # no spread -> 0
-    blocks = {"one": ["a"], "four": ["b", "c", "d", "e"], "const": ["f"]}
-    Z = features.standardize(X, blocks)
-    assert np.allclose(Z[list("abcde")].mean(), 0) and np.allclose(Z[list("abcde")].std(ddof=0), 1)
-    assert np.allclose(Z["f"], 0)
-    W = features.standardize(X, blocks, "bw")
-    # every block 1/3 of the weight: column variance = (1/3) / columns in block
-    assert np.allclose(W["a"].var(ddof=0), 1 / 3) and np.allclose(W[["b", "c", "d", "e"]].var(ddof=0), 1 / 12)
-    old_style = features.standardize(X, blocks, True)
-    assert np.allclose(old_style, W)
-
-
-def test_volume_weighting_gives_volume_half_the_variance():
-    rng = np.random.default_rng(1)
-    blocks = {"volume": [f"v{i}" for i in range(5)]}
-    for t, p in zip(features.EVENT_TYPES, [2, 12, 3, 16, 16]):
-        blocks[t] = [f"{t}{i}" for i in range(p)]
-    cols = [c for b in blocks.values() for c in b]
-    X = pd.DataFrame(rng.normal(size=(400, len(cols))), columns=cols)
-    var = features.standardize(X, blocks, "vw").var(ddof=0)
-    total = var.sum()
-    assert np.isclose(var[blocks["volume"]].sum() / total, 0.5)
-    for t in features.EVENT_TYPES:
-        assert np.isclose(var[blocks[t]].sum() / total, 0.1)
-
-
-def test_bw_labels_equal_plain_block_division():
-    """'bw' is the old 1/sqrt(columns) weighting up to one common factor, so K-means labels are the same."""
-    X, _ = make_blobs(n_samples=400, centers=3, n_features=6, random_state=5)
-    X = pd.DataFrame(X, columns=list("abcdef"))
-    blocks = {"one": ["a"], "two": ["b", "c"], "three": ["d", "e", "f"]}
-    Z = (X - X.mean()) / X.std(ddof=0)
-    old = Z.copy()
-    for cols in blocks.values():
-        old[cols] = old[cols] / np.sqrt(len(cols))
-    new = features.standardize(X, blocks, "bw")
-    assert np.allclose(new.to_numpy(), old.to_numpy() * np.sqrt(1 / 3))
-    assert adjusted_rand_score(archetypes.fit_labels(old.to_numpy(), 3)[1],
-                               archetypes.fit_labels(new.to_numpy(), 3)[1]) == 1.0
 
 
 def test_column_names_round_trip():
@@ -139,70 +94,9 @@ def test_sweep_columns():
     assert archetypes.suggest_k(table) in (2, 3, 4)
 
 
-def test_membership_matrix_blocks_and_position_weights():
-    rng = np.random.default_rng(4)
-    sub = {t: {"labels": rng.integers(0, 3, 50), "k": 3, "soft": rng.dirichlet(np.ones(3), 50)}
-           for t in features.EVENT_TYPES}
-    M = archetypes.membership_matrix(sub)
-    assert M.shape == (50, 15) and np.allclose(M.sum(axis=1), len(features.EVENT_TYPES))
-    w = features.POSITION_WEIGHTS["Center Backs"]
-    W = archetypes.membership_matrix(sub, w)
-    total = W.var(axis=0).sum()
-    for j, t in enumerate(features.EVENT_TYPES):
-        block = slice(3 * j, 3 * j + 3)
-        assert np.allclose(W[:, block].mean(axis=0), 0)
-        assert np.isclose(W[:, block].var(axis=0).sum() / total, w[t])
-
-
 def test_position_weights_rows_sum_to_one():
     for group in player_data.GROUPS:
         assert np.isclose(sum(features.POSITION_WEIGHTS[group].values()), 1)
-
-
-def toy_blocks():
-    blocks = {"volume": [f"volume:{features.SHORT[t]}" for t in features.EVENT_TYPES]}
-    for t, p in zip(features.EVENT_TYPES, [2, 12, 3, 16, 16]):
-        blocks[t] = [features.cluster_column(t, i) for i in range(p)]
-    cols = [c for b in blocks.values() for c in b]
-    X = pd.DataFrame(np.random.default_rng(1).normal(size=(400, len(cols))), columns=cols)
-    return X, blocks
-
-
-def test_vw20_volume_share():
-    X, blocks = toy_blocks()
-    var = features.standardize(X, blocks, "vw20", features.POSITION_WEIGHTS["Center Backs"]).var(ddof=0)
-    share = var / var.sum()
-    assert np.isclose(share[blocks["volume"]].sum(), 0.2)
-    assert np.isclose(share[blocks["pass"]].sum(), 0.35 * 0.8)
-
-
-def test_vw33_pw_variance_shares_center_backs():
-    X, blocks = toy_blocks()
-    w = features.POSITION_WEIGHTS["Center Backs"]
-    var = features.standardize(X, blocks, "vw33", w).var(ddof=0)
-    share = var / var.sum()
-    assert np.isclose(share[blocks["volume"]].sum(), 1 / 3)
-    assert np.isclose(share["volume:pass"], 0.35 / 3)
-    assert np.isclose(share[blocks["pass"]].sum(), 0.35 * 2 / 3)
-    assert np.isclose(share[blocks["offensive_duel"]].sum(), 0.05 * 2 / 3)
-
-
-def test_raw_pw_keeps_volume_share_by_column_count():
-    X, blocks = toy_blocks()
-    w = features.POSITION_WEIGHTS["Wingers"]
-    var = features.standardize(X, blocks, "raw", w).var(ddof=0)
-    share = var / var.sum()
-    v = 5 / X.shape[1]
-    assert np.isclose(share[blocks["volume"]].sum(), v)
-    assert np.isclose(share[blocks["offensive_duel"]].sum(), (1 - v) * 0.25)
-
-
-def test_unweighted_tags_unchanged():
-    X, blocks = toy_blocks()
-    vw = features.standardize(X, blocks, "vw").var(ddof=0)
-    assert np.isclose(vw[blocks["volume"]].sum() / vw.sum(), 0.5)
-    assert np.allclose(features.standardize(X, blocks, "raw"), (X - X.mean()) / X.std(ddof=0))
-    assert len(features.TAGS) == 20
 
 
 def test_hand_picked_k_above_cap_is_refused():
@@ -215,16 +109,6 @@ def test_hand_picked_k_above_cap_is_refused():
     except ValueError:
         pass
     assert max(archetypes.KS) == 8
-
-
-def test_interpretability_scores():
-    Z = pd.DataFrame({"volume:shot": [2.0, 2.0, -2.0, -2.0], "pass:z0s0": [0.1, 0.1, -0.1, -0.1],
-                      "shot:c0": [0.0, 0.0, 0.0, 0.0]})
-    out = archetypes.interpretability(Z, np.array([0, 0, 1, 1]))
-    assert np.isclose(out["top3_z"], (2 + 0.1 + 0) / 3)
-    assert out["weak_archetypes"] == 0 and out["k"] == 2
-    assert np.isclose(out["volume_in_top3"], 1 / 3)
-    assert archetypes.interpretability(Z, np.zeros(4, dtype=int)) is None
 
 
 def test_pass_style_tags_cover_every_pass_cluster_and_directions_sum_to_100():
@@ -240,3 +124,41 @@ def test_pass_style_tags_cover_every_pass_cluster_and_directions_sum_to_100():
     X = pd.DataFrame(np.random.default_rng(0).dirichlet(np.ones(12), 40), columns=cols)
     by, avg, diff = cd.style_summary(X, np.repeat([0, 1], 20), "Wingers")
     assert np.allclose(by[["progressive", "backward", "sideways"]].sum(axis=1), 100, atol=0.2)
+
+
+def test_dimension_column_shares_center_backs():
+    from player_archetypes import dimensions as dm
+    blocks = {"volume": [], "defensive_duel": [f"def_duel:c{i}" for i in range(16)],
+              "aerial_def": [f"aerial:c{i}" for i in range(3)],
+              "offensive_duel": [f"off_duel:c{i}" for i in range(16)], "shot": ["shot:c0", "shot:c1"]}
+    f = dm.SHOT_AERIAL_FACTOR
+    d = dm.column_shares(blocks, "Center Backs", "defense")
+    assert np.isclose(sum(d.values()), 1)
+    assert np.isclose(d["volume:def_duel"], 0.2 * 0.25 / 0.45)                       # volume: no factor
+    assert np.isclose(sum(d[c] for c in blocks["aerial_def"]), 0.8 * 0.20 * f / (0.20 * f + 0.25))
+    o = dm.column_shares(blocks, "Center Backs", "offense")
+    assert np.isclose(sum(o.values()), 1)
+    assert np.isclose(o["volume:aerial_off"], 0.2 * 0.20 / 0.40)
+    assert np.isclose(sum(o[c] for c in blocks["shot"]), 0.8 * 0.15 * f / (0.15 * f + 0.05))
+
+
+def test_dimension_aerial_split_adds_up():
+    from player_archetypes import dimensions as dm
+    data = player_data.load_all()
+    p = player_data.build_profiles(data)
+    X, b, rows = dm.feature_table(p, data["cluster_definitions"], data["cluster_locations"], "female", GROUP,
+                                  "offense")
+    Xd, bd, _ = dm.feature_table(p, data["cluster_definitions"], data["cluster_locations"], "female", GROUP,
+                                 "defense")
+    total = rows["n_aerial_duel"].to_numpy() / rows["minutes"].to_numpy() * 90
+    assert np.allclose(X["volume:aerial_off"] + Xd["volume:aerial_def"], total)
+    assert np.allclose(Xd[bd["aerial_def"]].sum(axis=1), 1)
+
+
+def test_passing_matrix_is_pass_volume_and_pass_clusters():
+    from player_archetypes import dimensions as dm
+    data = toy_data()
+    p = player_data.build_profiles(data, min_minutes=0)
+    Z, X, blocks, rows = dm.build_matrix(p, data["cluster_definitions"], None, "female", GROUP, "passing")
+    assert list(X.columns) == ["volume:pass"] + [features.cluster_column("pass", i) for i in range(6)]
+    assert Z.shape == X.shape and len(rows) == len(X)
