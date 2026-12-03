@@ -21,6 +21,8 @@ For the interactive map, clone the repo and open `docs/schema_map.html` in a bro
 - `ratings/` - team rating systems (Elo variants, pi-ratings, Glicko, Dixon-Coles, ridge) with tuning, evaluation and comparison to published rankings; see `ratings/README.md`
 - `chance_origins/` - finds where every shot's attack started (7 origin categories), writes `wyscout.chances`, `wyscout.chance_events` and per-match chance stats (total + per 90) on the match stat tables; see `chance_origins/README.md`
 - `phases_of_play/` - labels every event with its phase of play (set play, direct, transition, finish, build-up, chaotic, plus the defending mirror), writes `wyscout.phases` and `wyscout.event_phases`, and builds team / player per-phase stats (`stats.py`)
+- `duel_outcome_prediction/` - expected outcome of every ground duel (P recover / stop / beat) from location, the phase of play before the duel and speed-of-play features, with expected vs actual per player-match and player-season; see `duel_outcome_prediction/README.md`
+- `pass_completion_prediction/` - completion probability / pass risk score for every open-play pass (geometry, type tags, phase before the pass, speed of play), with completions above expected per player-match and player-season; see `pass_completion_prediction/README.md`
 - `schema_docs/` - regenerates `docs/SCHEMA.md` and `docs/schema_map.html` from the live database (`build.build(con)`)
 - `possession_analysis/` - fixed 50/50, learned-exponent and context-model possession adjustments, with chronological evaluation and a notebook; see `possession_analysis/README.md`
 

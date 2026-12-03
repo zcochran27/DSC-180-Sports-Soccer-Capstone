@@ -27,7 +27,8 @@ LAYERS = [
     ["Matches", ["matches", "match_lineups", "match_formations", "match_coaches", "match_referees", "team_seasons",
                  "player_seasons"]],
     ["Events", ["events", "event_tags", "possessions"]],
-    ["Derived", ["event_phases", "phases", "chances", "chance_events", "event_clusters", "cluster_definitions"]],
+    ["Derived", ["event_phases", "phases", "chances", "chance_events", "event_clusters", "cluster_definitions",
+                 "duel_outcome_probs", "pass_completion_probs"]],
     ["Stats & ops", ["team_match_stats", "player_match_stats", "team_season_stats", "player_season_stats",
                      "team_term_stats", "player_term_stats", "team_match_phase_stats", "team_match_phase_transitions",
                      "player_match_phase_stats", "team_season_phase_stats", "player_season_phase_stats",
@@ -41,6 +42,7 @@ SOURCES = {
     "team_season_phase_stats": "phases_of_play", "player_season_phase_stats": "phases_of_play",
     "chances": "chance_origins", "chance_events": "chance_origins",
     "event_clusters": "event_clustering", "cluster_definitions": "event_clustering",
+    "duel_outcome_probs": "duel_outcome_prediction", "pass_completion_probs": "pass_completion_prediction",
 }
 
 TEAM_COLS = {"team_id", "home_team_id", "away_team_id", "winner_team_id", "opponent_team_id", "team_in_possession_id",
@@ -59,6 +61,7 @@ DIAGRAMS = [
                             "event_tags", "possessions"]),
     ("Derived tables", ["matches", "events", "possessions", "phases", "event_phases", "chances", "chance_events",
                         "event_clusters", "cluster_definitions"]),
+    ("Expected outcome models", ["matches", "events", "duel_outcome_probs", "pass_completion_probs"]),
     ("Phase-of-play stats", ["matches", "seasons", "teams", "players", "phases", "team_match_phase_stats",
                              "team_match_phase_transitions", "player_match_phase_stats", "team_season_phase_stats",
                              "player_season_phase_stats"]),
