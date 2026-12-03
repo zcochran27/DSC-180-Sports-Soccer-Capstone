@@ -15,6 +15,12 @@ does not certify complete source feeds; conversion separately reconciles goals.
 Spring 2024 entries and other spring terms are outside the approved main study.
 Missing historical event coverage is retained in the audit rather than filled.
 
+**Update, December 3:** 2019, 2020 and every Spring season were deleted from
+`wyscout_dev` (pre-cleanup copy: `wyscout_dev_backup_20261203`). The SQL in
+`../extract_multiseason.py` now selects men's D1 Fall 2021–2024 and writes to
+`data/raw/men2021_2024`. The November 19 export above lives in
+`data/raw/men2019_2024`, and its manifest still records the original SQL.
+
 ## November 13 modelling pilot
 
 `pilot_manifest.sql` selects men's NCAA D1 Fall2025 played regular-duration matches,

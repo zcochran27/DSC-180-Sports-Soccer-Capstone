@@ -1,7 +1,13 @@
 # Wyscout NCAA D1 soccer -> MotherDuck
 
 Loads Wyscout v3 data for NCAA D1 men's and women's soccer into a MotherDuck (DuckDB) database
-and rolls season stats up across competitions by year and term (Fall / Spring).
+and rolls season stats up across competitions by year and term.
+
+**Data scope: Fall seasons from 2021 on only (2021–2026, including the NCAA College Cups).** All 2017–2020
+seasons and every Spring season were removed on 2026-12-03 (a full pre-cleanup copy is in MotherDuck
+database `wyscout_dev_backup_20261203`), and `wyscout.load` now skips them (`wyscout.rollup.in_scope`).
+Saved results produced before that date (ratings tuning, the VAEP multi-season experiment, notebook
+outputs) were computed on the older data and have not been re-run.
 
 **Database schema:** [docs/SCHEMA.md](docs/SCHEMA.md) (diagrams of every table and how they join; renders on GitHub).
 For the interactive map, clone the repo and open `docs/schema_map.html` in a browser.

@@ -10,6 +10,7 @@ Examples:
     python -m wyscout.load --stages check                      # integrity queries only
 
 Stages run in dependency order: dims -> rosters -> matches -> match-data -> season-stats -> check.
+Scope: only Fall seasons from 2021 on are loaded (dims skips the rest; see rollup.in_scope).
 Every write is an upsert on the table's primary key and each fetch is recorded in ingest_log,
 so reruns skip finished work (use --force to refetch) and never duplicate rows.
 """
@@ -227,7 +228,12 @@ def date_or_none(value):
 # --- Stage: dims ---
 
 def load_dims(con) -> list[int]:
-    """areas, competitions (USA, both genders), seasons. Returns all season ids."""
+    """areas, competitions (USA, both genders), seasons. Returns the kept season ids.
+
+    Only seasons in scope (Fall, 2021 on; rollup.in_scope) are written. Every later stage reads
+    wyscout.seasons, so skipped seasons never get rosters, matches, events or stats.
+    """
+    from .rollup import in_scope, parse_season  # rollup imports this module, so import late
     areas = pd.DataFrame(api.call_api("/areas").get("areas", []))
     upsert(con, "areas", pick(areas, {"id": "area_id", "alpha2code": "alpha2code",
                                       "alpha3code": "alpha3code", "name": "name"}))
@@ -242,8 +248,11 @@ def load_dims(con) -> list[int]:
                           "gsmId": "gsm_id"})
     for col in ("start_date", "end_date"):
         rows[col] = rows[col].map(date_or_none)
+    keep = [in_scope(parse_season(r.name, r.start_date, r.end_date)) for r in rows.itertuples()]
+    print(f"seasons: skipping {len(rows) - sum(keep)} out-of-scope (pre-2021 or not Fall)")
+    rows = rows[keep]
     print(f"seasons: {upsert(con, 'seasons', rows)}")
-    return seasons["seasonId"].astype(int).tolist()
+    return rows["season_id"].astype(int).tolist()
 
 
 # --- Stage: rosters (team_seasons, player_seasons, teams, players) ---
@@ -669,6 +678,7 @@ CHECKS = {
     "event tags missing from dim": "SELECT count(*) FROM wyscout.event_tags WHERE tag NOT IN (SELECT tag FROM wyscout.dim_event_tags)",
     "player stats w/o player": "SELECT count(*) FROM wyscout.player_match_stats WHERE player_id NOT IN (SELECT player_id FROM wyscout.players)",
     "matches w/o team": "SELECT count(*) FROM wyscout.matches WHERE home_team_id NOT IN (SELECT team_id FROM wyscout.teams) OR away_team_id NOT IN (SELECT team_id FROM wyscout.teams)",
+    "seasons out of scope (pre-2021 or not Fall)": "SELECT count(*) FROM wyscout.season_terms WHERE NOT (year >= 2021 AND term = 'Fall')",
 }
 
 

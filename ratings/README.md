@@ -174,7 +174,12 @@ Per-year numbers: `history_results.csv`. Coaches-poll sources are saved in `refe
 
 ## Caveats
 
-* The test season (2026) is partial, and the database has no 2018 season.
+* The test season (2026) is partial.
+* **Results above predate the 2026-12-03 cleanup.** They were tuned and evaluated with 2017–2020 seasons and
+  Spring matches still in the database (the earliest of those years was the burn-in; the database never had 2018).
+  The database now holds Fall 2021–2026 only, so a re-run would use 2021 as burn-in, train on 2022–2025 and
+  test on 2026. `best_params.json`, the tuning logs, `history_results.csv` and the tables here have not been
+  re-run. The pre-cleanup data is in MotherDuck `wyscout_dev_backup_20261203`.
 * Team xG is missing for ~13% of matches (the xG models fall back to goals).
 * No neutral-site flag in the data, so home advantage is applied to every match. Use
   `predict_matchup(..., neutral=True)` for neutral venues.

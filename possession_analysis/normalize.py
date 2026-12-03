@@ -53,8 +53,9 @@ def connect(database: str | None = None):
 
 def match_query(gender: str, year: int, term: str = "Fall", database: str = "wyscout_dev") -> tuple[str, list]:
     """Both sides of every selected match, including missing-stat rows for coverage."""
-    if gender not in {"male", "female"} or term not in {"Fall", "Spring"}:
-        raise ValueError("Use gender male/female and term Fall/Spring.")
+    # The database holds Fall seasons from 2021 on only (Spring removed 2026-12-03).
+    if gender not in {"male", "female"} or term != "Fall":
+        raise ValueError("Use gender male/female and term Fall (the database has no Spring seasons).")
     if isinstance(year, bool) or not isinstance(year, (int, np.integer)) or not 1900 <= year <= 2100:
         raise ValueError("year must be an integer between 1900 and 2100.")
     if not database:
@@ -338,7 +339,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--gender", choices=["male", "female"], default="female")
     ap.add_argument("--year", type=int, default=2025)
-    ap.add_argument("--term", choices=["Fall", "Spring"], default="Fall")
+    ap.add_argument("--term", choices=["Fall"], default="Fall")
     ap.add_argument("--database", default=None)
     ap.add_argument("--source", choices=["reported", "pass_share"], default="reported")
     ap.add_argument("--min-share", type=float, default=MIN_SHARE)
