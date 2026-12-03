@@ -23,6 +23,7 @@ For the interactive map, clone the repo and open `docs/schema_map.html` in a bro
 - `phases_of_play/` - labels every event with its phase of play (set play, direct, transition, finish, build-up, chaotic, plus the defending mirror), writes `wyscout.phases` and `wyscout.event_phases`, and builds team / player per-phase stats (`stats.py`)
 - `duel_outcome_prediction/` - expected outcome of every ground duel (P recover / stop / beat) from location, the phase of play before the duel and speed-of-play features, with expected vs actual per player-match and player-season; see `duel_outcome_prediction/README.md`
 - `pass_completion_prediction/` - completion probability / pass risk score for every open-play pass (geometry, type tags, phase before the pass, speed of play), with completions above expected per player-match and player-season; see `pass_completion_prediction/README.md`
+- [`vaep/`](vaep/README.md) - converts Wyscout events into actions, estimates scoring and conceding probabilities, and computes action values from their changes.
 - `schema_docs/` - regenerates `docs/SCHEMA.md` and `docs/schema_map.html` from the live database (`build.build(con)`)
 - `possession_analysis/` - fixed 50/50, learned-exponent and context-model possession adjustments, with chronological evaluation and a notebook; see `possession_analysis/README.md`
 
@@ -49,3 +50,11 @@ Open the notebooks in `ratings/notebooks/` (see `ratings/README.md`): tuning, he
 ## Possession adjustment
     python -m possession_analysis.normalize --gender female --year 2025
 Then open `possession_analysis/notebooks/01_possession_normalization.ipynb`.
+
+## VAEP action valuation
+
+The [VAEP README](vaep/README.md) covers the read-only export, chronological model study, and notebooks.
+
+## AI Use Statement
+
+We used AI tools to help organize our Quarter 1 repository, implement and debug parts of the code, and draft documentation. For example, AI helped organize the VAEP pipeline into modules for event preprocessing, model training, and action valuation. It also helped us write checks for how action values join back to the original Wyscout events. Our team made the study design decisions, including which matches to include, which models and action windows to compare, and how to evaluate performance on held-out matches. We reviewed and tested the AI-assisted code and drew our own conclusions from the results.
