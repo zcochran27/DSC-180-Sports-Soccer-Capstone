@@ -6,6 +6,8 @@
   exposure_term    all the term's matches: players = total_minutes_tagged / 90 of player_term_stats,
                    teams = team_term_stats.exposure
   vaep_exposure_share = exposure_vaep / exposure_term (coverage of the term by valued matches)
+  phase columns    when the match tables have them (phase_stats.add_match_columns): total_<stem>_in_<phase>
+                   and seconds_in_<phase> summed, average_ by exposure_vaep, team per10_ by the summed seconds
 
 The per 90 uses exposure_vaep so that matches without VAEP values (no event data, or rejected by the
 converter because its goals do not match the score) do not pull the rate down. Dividing by exposure_term
@@ -17,7 +19,7 @@ MotherDuck is only READ (term exposure).
 """
 import pandas as pd
 
-from vaep import match_tables, oof_scoring
+from vaep import match_tables, oof_scoring, phase_stats
 
 TERM_TABLES = {"player": "player_term_stats", "team": "team_term_stats"}
 
@@ -48,6 +50,9 @@ def build(con, source=oof_scoring):
         totals["vaep_exposure_share"] = totals["exposure_vaep"] / totals["exposure_term"]
         totals = totals[[key, "gender", "year", "term"] + ["matches_vaep", "exposure_vaep", "exposure_term", "vaep_exposure_share"]
                         + match_tables.stat_columns(scope)]
+        if phase_stats.has_phase_columns(matches):
+            # VAEP by phase of play (phase_stats.py): summed, then per 90 of exposure_vaep / per 10 phase min
+            totals = phase_stats.term_columns(matches, totals, scope, key)
         totals.to_parquet(folder / f"{scope}_term_vaep.parquet", index=False)
         out[scope] = totals
         print(f"{scope}_term_vaep: {len(totals):,} rows")

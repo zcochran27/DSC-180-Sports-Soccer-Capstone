@@ -1,0 +1,87 @@
+import unittest
+
+import duckdb
+import numpy as np
+import pandas as pd
+
+from vaep import phase_stats as ps
+
+
+class LabelSqlTests(unittest.TestCase):
+    def test_actor_view_label_and_mirror(self):
+        sql = (f"SELECT {ps._label_sql('tip', 'team', 'phase')} AS l FROM (VALUES "
+               "(1, 1, 'build_up'), (1, 2, 'build_up'), (1, 2, 'finish'), (1, 2, 'chaotic'), "
+               "(NULL, 2, 'chaotic')) t(tip, team, phase)")
+        labels = [r[0] for r in duckdb.sql(sql).fetchall()]
+        self.assertEqual(labels, ["build_up", "defending_build_up", "low_block", "chaotic", None])
+
+    def test_eleven_phase_names(self):
+        self.assertEqual(len(ps.PHASE_NAMES), 11)
+        self.assertEqual(len(set(ps.PHASE_NAMES)), 11)
+
+
+class WideTotalsTests(unittest.TestCase):
+    def test_player_pivot_zero_fill_and_share(self):
+        long = pd.DataFrame({
+            "match_id": [1, 1, 1], "player_id": [9, 9, 9],
+            "phase_name": ["build_up", "defending_build_up", None],
+            "vaep": [0.3, -0.1, 0.05], "vaep_offensive": [0.3, 0.0, 0.05],
+            "vaep_defensive": [0.0, -0.1, 0.0], "vaep_actions": [3.0, 1.0, 1.0]})
+        w = ps.wide_totals(long, "player").iloc[0]
+        self.assertAlmostEqual(w["total_vaep_in_build_up"], 0.3)
+        self.assertAlmostEqual(w["total_vaep_in_defending_build_up"], -0.1)
+        self.assertEqual(w["total_vaep_in_low_block"], 0.0)
+        self.assertAlmostEqual(w["vaep_phase_share"], 4 / 5)
+
+    def test_team_difference_and_per10(self):
+        long = pd.DataFrame({
+            "match_id": [1, 1], "team_id": [5, 6], "phase_name": ["build_up", "defending_build_up"],
+            "vaep": [0.4, 0.0], "vaep_offensive": [0.4, 0.0], "vaep_defensive": [0.0, 0.0],
+            "vaep_actions": [2.0, 0.0], "vaep_against": [0.0, 0.4]})
+        totals = ps.wide_totals(long, "team")
+        seconds = ps.wide_seconds(pd.DataFrame({
+            "match_id": [1, 1], "team_id": [5, 6], "phase_name": ["build_up", "defending_build_up"],
+            "seconds": [300.0, 300.0]}))
+        table = pd.DataFrame({"match_id": [1, 1], "team_id": [5, 6], "exposure": [1.0, 1.0]})
+        out = ps.finish(table, totals, "team", seconds).set_index("team_id")
+        self.assertAlmostEqual(out.loc[5, "per10_vaep_in_build_up"], 0.4 * 600 / 300)
+        self.assertAlmostEqual(out.loc[6, "total_vaep_difference_in_defending_build_up"], -0.4)
+        # the opponent's own build_up = this team's against in defending_build_up
+        self.assertAlmostEqual(out.loc[5, "total_vaep_in_build_up"],
+                               out.loc[6, "total_vaep_against_in_defending_build_up"])
+        # no time in a phase -> per10 is NULL, not inf
+        self.assertTrue(np.isnan(out.loc[5, "per10_vaep_in_finish"]))
+        self.assertEqual(list(out.reset_index().columns[-len(ps.columns("team")):]), ps.columns("team"))
+
+    def test_finish_is_idempotent_and_zero_exposure_is_null(self):
+        long = pd.DataFrame({"match_id": [1], "player_id": [9], "phase_name": ["direct"], "vaep": [0.2],
+                             "vaep_offensive": [0.2], "vaep_defensive": [0.0], "vaep_actions": [1.0]})
+        totals = ps.wide_totals(long, "player")
+        table = pd.DataFrame({"match_id": [1, 1], "player_id": [9, 10], "exposure": [0.5, 0.0]})
+        once = ps.finish(table, totals, "player")
+        twice = ps.finish(once, totals, "player")
+        self.assertEqual(list(once.columns), list(twice.columns))
+        self.assertAlmostEqual(once.loc[0, "average_vaep_in_direct"], 0.4)
+        self.assertEqual(once.loc[1, "total_vaep_in_direct"], 0.0)
+        self.assertTrue(np.isnan(once.loc[1, "average_vaep_in_direct"]))
+
+    def test_term_sums_and_rates(self):
+        cols = ps.total_columns("team")
+        matches = pd.DataFrame(0.0, index=range(2), columns=cols)
+        matches["team_id"], matches["year"], matches["term"] = 5, 2025, "Fall"
+        matches["total_vaep_in_build_up"] = [0.2, 0.4]
+        matches["total_vaep_actions_in_build_up"] = [2.0, 2.0]
+        matches["total_vaep_actions"] = [4.0, 4.0]
+        for p in ps.PHASE_NAMES:
+            matches[f"seconds_in_{p}"] = 0.0
+        matches["seconds_in_build_up"] = [300.0, 300.0]
+        totals = pd.DataFrame({"team_id": [5], "year": [2025], "term": ["Fall"], "exposure_vaep": [2.0]})
+        t = ps.term_columns(matches, totals, "team", "team_id").iloc[0]
+        self.assertAlmostEqual(t["total_vaep_in_build_up"], 0.6)
+        self.assertAlmostEqual(t["average_vaep_in_build_up"], 0.3)
+        self.assertAlmostEqual(t["per10_vaep_in_build_up"], 0.6 * 600 / 600)
+        self.assertAlmostEqual(t["vaep_phase_share"], 0.5)
+
+
+if __name__ == "__main__":
+    unittest.main()

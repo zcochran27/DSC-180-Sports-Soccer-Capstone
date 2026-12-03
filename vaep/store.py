@@ -22,7 +22,7 @@ import time
 
 import pandas as pd
 
-from vaep import match_tables, oof_scoring, player_team_stats, term_tables
+from vaep import match_tables, oof_scoring, phase_stats, player_team_stats, term_tables
 
 # column -> type of wyscout.vaep_values; PROB_COLUMNS only exist for sources with probabilities
 EVENT_SCHEMA = {
@@ -139,12 +139,25 @@ LINK_SQL = {
 }
 
 
+# The database holds Fall 2021+ only (cleanup of 2026-12-03); the local tables still have the older seasons.
+MIN_YEAR, TERMS = 2021, ("Fall",)
+
+
+def in_db_scope(local):
+    return local[(local["year"] >= MIN_YEAR) & local["term"].isin(TERMS)]
+
+
 def write_stat_tables(con, source=oof_scoring):
-    """CREATE OR REPLACE the four VAEP stat tables from the local match / term tables. Returns row counts."""
+    """CREATE OR REPLACE the four VAEP stat tables from the local match / term tables (database scope rows
+    only). Returns row counts."""
     counts = {}
     for table, (scope, level) in STAT_TABLES.items():
         local = match_tables.load(scope, source) if level == "match" else term_tables.load(scope, source)
-        stat_cols = ", ".join(f"l.{c}" for c in match_tables.stat_columns(scope))
+        local = in_db_scope(local)
+        cols = match_tables.stat_columns(scope)
+        if phase_stats.has_phase_columns(local):
+            cols = cols + phase_stats.columns(scope)     # VAEP by phase of play
+        stat_cols = ", ".join(f"l.{c}" for c in cols)
         con.register("_vaep_local", local)
         try:
             con.execute(f"CREATE OR REPLACE TABLE wyscout.{table} AS "

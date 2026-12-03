@@ -104,15 +104,18 @@ rebuilds the four stat tables in full, so a match-data reload of the main stat t
 
 ### Steps
 ```python
-from vaep import final_values, match_tables, term_tables, store
+from vaep import final_values, match_tables, phase_stats, term_tables, store
 # python -m vaep.final_310 download              (his read-only snapshot export)
 # his event files in vaep/outputs/event_vaep_male.parquet and event_vaep_female.parquet
 final_values.run_all()                                 # vaep/outputs/final/values/<gender>_<year>_<term>.parquet
 match_tables.build(con, source=final_values)           # local Parquet; con only reads MotherDuck
+phase_stats.add_match_columns(con, source=final_values)  # VAEP by phase: reads the PUBLISHED vaep_values
 term_tables.build(con, source=final_values)
 store.write_event_table(con, source=final_values, replace=True)
-store.write_stat_tables(con, source=final_values)
+store.write_stat_tables(con, source=final_values)      # writes Fall 2021+ rows only (the database scope)
 ```
+`phase_stats.add_match_columns` reads `wyscout.vaep_values`, so run it after `write_event_table` whenever the
+values change, then rebuild the term tables and rewrite the stat tables.
 
 ### Alternative: out-of-fold values (not published)
 `oof_scoring.py` values every converted action of men's Fall 2021–2025 out of fold, each season by a CatBoost pair
@@ -158,3 +161,31 @@ Groups don't add up to `vaep`: controls, bad touches, fouls and aerial / loose-b
   has its stat-table row. Team VAEP difference correlates 0.985 (men) and 0.987 (women) with match goal difference.
 - **Term rows** are one per `(id, year, term)`; `gender` is that of most of the id's matches (Wyscout has a few
   women's players in a men's match row with no minutes).
+
+### VAEP by phase of play
+`phase_stats.py` adds wide columns to the same four stat tables, splitting the core stems by phase of play
+(`wyscout.event_phases`, see `phases_of_play/`). Each credited row of `wyscout.vaep_values` is labelled from the
+actor's view: the phase if the actor's team is in possession, otherwise its defending mirror. A duel-mirror
+credit uses the defender's own event, so it lands in the defender's mirror phase.
+
+| Column | Scope | Meaning |
+|---|---|---|
+| `total_<stem>_in_<phase>` | both | stems `vaep`, `vaep_offensive`, `vaep_defensive`, `vaep_actions`; teams also `vaep_against`, `vaep_difference` |
+| `average_<stem>_in_<phase>` | both | per 90, the same exposure as the other `average_` columns |
+| `per10_<stem>_in_<phase>` | team | per 10 minutes of the team's time in that phase; NULL with no time |
+| `seconds_in_<phase>` | team | summed `wyscout.phases.duration_s` (in rows for the team in possession, mirror rows for the other team, as `phases_of_play/stats.py`) |
+| `vaep_phase_share` | both | phased `vaep_actions` / `vaep_actions` |
+
+There are 11 phases: `set_play, direct, transition, finish, build_up, chaotic, defending_set_play, defending_direct,
+defending_transition, low_block, defending_build_up`. `chaotic` is its own mirror, so a team's chaotic columns
+cover both sides. Team `vaep_against_in_<phase>` is the opponent's VAEP in the same phases from this team's view,
+so a team's `total_vaep_in_build_up` equals the opponent's `total_vaep_against_in_defending_build_up` (checked
+exactly: largest difference 9e-16).
+
+- **Coverage.** About 1.4% of actions have no team in possession (no-team rows of `event_phases`) and go to no
+  phase, so phases sum to 98.5–98.8% of `vaep_actions` in every season. Duel-mirror credits are phased a little
+  less often (about 95%).
+- **Where VAEP is earned** (team rows, Fall 2021+): finish 35%, transition 31%, set play 24%, build-up 11%,
+  direct 9%. Chaotic, low block and defending build-up are slightly negative.
+- **Checks.** The credits read from `wyscout.vaep_values` sum to the published `total_vaep` (players 81,992.166,
+  teams 95,955.165).
