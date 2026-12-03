@@ -54,7 +54,7 @@ Then open `possession_analysis/notebooks/01_possession_normalization.ipynb`.
 
 ## VAEP action valuation
 
-The [VAEP README](vaep/README.md) covers the read-only export, chronological model study, and notebooks.
+The [VAEP README](vaep/README.md) covers the final men's and women's 3/10 models, the Fall 2025 holdout, and event-level Parquet exports. The [evaluation notebook](vaep/notebooks/03_final_310_evaluation.ipynb) and [event review](vaep/notebooks/04_final_310_event_review.ipynb) read saved runs.
 
 ## AI Use Statement
 
