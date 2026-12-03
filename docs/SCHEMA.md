@@ -1,6 +1,6 @@
 # Database schema: `wyscout_dev.wyscout`
 
-Generated 30 Nov 2026 from the live database by `schema_docs/build.py`. For the interactive version (every table, every column, click to see joins) open [`schema_map.html`](schema_map.html) in a browser after cloning.
+Generated 02 Dec 2026 from the live database by `schema_docs/build.py`. For the interactive version (every table, every column, click to see joins) open [`schema_map.html`](schema_map.html) in a browser after cloning.
 
 The database declares no foreign keys, so the links below are inferred from shared id columns: `match_id` -> matches, any `*team_id` -> teams, player-like ids -> players, `(match_id, event_id)` -> events, and so on. Diagrams show key columns only.
 
@@ -161,6 +161,37 @@ erDiagram
     }
     cluster_definitions {
         etc plus_6_more_columns
+    }
+```
+
+## Expected outcome models
+
+```mermaid
+erDiagram
+    matches ||--o{ duel_outcome_probs : "match_id"
+    events ||--o{ duel_outcome_probs : "event_id, related_event_id"
+    matches ||--o{ events : "match_id"
+    matches ||--o{ pass_completion_probs : "match_id"
+    events ||--o{ pass_completion_probs : "event_id"
+    matches {
+        int64 match_id PK
+        etc plus_17_more_columns
+    }
+    events {
+        int64 match_id PK
+        int64 event_id PK
+        etc plus_69_more_columns
+    }
+    duel_outcome_probs {
+        int64 match_id FK
+        int64 event_id FK
+        int64 related_event_id FK
+        etc plus_7_more_columns
+    }
+    pass_completion_probs {
+        int64 match_id FK
+        int64 event_id FK
+        etc plus_5_more_columns
     }
 ```
 
@@ -360,6 +391,8 @@ erDiagram
 | Derived | `chance_events` | 6,113,381 | 26 | `match_id, shot_event_id, event_id` | chance_origins |
 | Derived | `event_clusters` | 21,688,229 | 3 | `none` | event_clustering |
 | Derived | `cluster_definitions` | 309 | 6 | `none` | event_clustering |
+| Derived | `duel_outcome_probs` | 9,417,606 | 10 | `none` | duel_outcome_prediction |
+| Derived | `pass_completion_probs` | 21,656,648 | 7 | `none` | pass_completion_prediction |
 | Stats & ops | `team_match_stats` | 59,972 | 309 | `match_id, team_id` |  |
 | Stats & ops | `player_match_stats` | 1,063,403 | 294 | `match_id, player_id` |  |
 | Stats & ops | `team_season_stats` | 10,056 | 226 | `team_id, comp_id, season_id` |  |
