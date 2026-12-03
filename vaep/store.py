@@ -24,64 +24,78 @@ import pandas as pd
 
 from vaep import match_tables, oof_scoring, player_team_stats, term_tables
 
-ENTITY = "vaep"
-TABLES = {"player": "player_match_stats", "team": "team_match_stats"}
+# column -> type of wyscout.vaep_values; PROB_COLUMNS only exist for sources with probabilities
+EVENT_SCHEMA = {
+    "match_id": "BIGINT", "event_id": "BIGINT", "credit_type": "VARCHAR", "linked_event_id": "BIGINT",
+    "action_id": "INTEGER", "source_event_ids": "VARCHAR", "gender": "VARCHAR", "year": "INTEGER",
+    "term": "VARCHAR", "period_id": "INTEGER", "time_seconds": "DOUBLE", "team_id": "BIGINT",
+    "player_id": "BIGINT", "type_name": "VARCHAR", "result_name": "VARCHAR", "bodypart_name": "VARCHAR",
+    "p_scores": "DOUBLE", "p_concedes": "DOUBLE", "p_scores_before": "DOUBLE", "p_concedes_before": "DOUBLE",
+    "offensive_value": "DOUBLE", "defensive_value": "DOUBLE", "vaep_value": "DOUBLE", "status": "VARCHAR",
+    "reset_reason": "VARCHAR", "individual_credit_eligible": "BOOLEAN", "is_goal": "BOOLEAN", "model": "VARCHAR",
+}
+PROB_COLUMNS = ["p_scores", "p_concedes", "p_scores_before", "p_concedes_before", "reset_reason"]
 
-EVENT_DDL = """CREATE TABLE IF NOT EXISTS wyscout.vaep_values (
-    match_id BIGINT, event_id BIGINT, credit_type VARCHAR, linked_event_id BIGINT, action_id INTEGER,
-    source_event_ids VARCHAR, year INTEGER, term VARCHAR, period_id INTEGER, time_seconds DOUBLE,
-    team_id BIGINT, player_id BIGINT, type_name VARCHAR, result_name VARCHAR, bodypart_name VARCHAR,
-    p_scores DOUBLE, p_concedes DOUBLE, p_scores_before DOUBLE, p_concedes_before DOUBLE,
-    offensive_value DOUBLE, defensive_value DOUBLE, vaep_value DOUBLE, status VARCHAR, reset_reason VARCHAR,
-    individual_credit_eligible BOOLEAN, is_goal BOOLEAN, model VARCHAR,
-    PRIMARY KEY (match_id, event_id))"""
-EVENT_COLUMNS = ["match_id", "event_id", "credit_type", "linked_event_id", "action_id", "source_event_ids",
-                 "year", "term", "period_id", "time_seconds", "team_id", "player_id", "type_name",
-                 "result_name", "bodypart_name", "p_scores", "p_concedes", "p_scores_before",
-                 "p_concedes_before", "offensive_value", "defensive_value", "vaep_value", "status",
-                 "reset_reason", "individual_credit_eligible", "is_goal", "model"]
+
+def event_columns(source=oof_scoring):
+    return [c for c in EVENT_SCHEMA if source.HAS_PROBABILITIES or c not in PROB_COLUMNS]
+
+
+def event_ddl(source=oof_scoring):
+    cols = ", ".join(f"{c} {EVENT_SCHEMA[c]}" for c in event_columns(source))
+    return f"CREATE TABLE IF NOT EXISTS wyscout.vaep_values ({cols}, PRIMARY KEY (match_id, event_id))"
 
 
 # ---------------------------------------------------------------- event table
 
-def event_rows(season):
+def event_rows(season, source=oof_scoring):
     """The season's action rows plus one duel_mirror row per linked defender event."""
-    values = oof_scoring.load_values([season])
-    model = f"catboost_c3_h10_without_{season}"
+    values = source.load_values([season])
+    gender, year, term = source.season_parts(season)
+    values["gender"], values["year"], values["term"] = gender, year, term
     actions = values.rename(columns={"game_id": "match_id", "source_event_id": "event_id"})
     actions["credit_type"] = "action"
     actions["linked_event_id"] = None
 
-    links = player_team_stats.duel_counterparts(player_team_stats.priced(values), match_tables.raw_identities(season))
+    links = player_team_stats.duel_counterparts(player_team_stats.priced(values),
+                                                match_tables.raw_identities(season, source))
     mirror = pd.DataFrame({
         "match_id": links["game_id"], "event_id": links["counterpart_event_id"], "credit_type": "duel_mirror",
         "linked_event_id": links["source_event_id"], "action_id": links["action_id"],
-        "source_event_ids": links["source_event_ids"], "year": links["year"], "term": links["term"],
+        "source_event_ids": links["source_event_ids"], "gender": gender, "year": year, "term": term,
         "period_id": links["period_id"], "time_seconds": links["time_seconds"],
         "team_id": links["counterpart_team_id"], "player_id": links["counterpart_player_id"],
         "type_name": links["type_name"], "result_name": links["result_name"],
         "bodypart_name": links["bodypart_name"],
-        # the defender's view: their scoring chance is the attacker's conceding chance and vice versa
-        "p_scores": links["p_concedes"], "p_concedes": links["p_scores"],
-        "p_scores_before": links["p_concedes_before"], "p_concedes_before": links["p_scores_before"],
         "offensive_value": -links["defensive_value"], "defensive_value": -links["offensive_value"],
-        "vaep_value": -links["vaep_value"], "status": links["status"], "reset_reason": links["reset_reason"],
+        "vaep_value": -links["vaep_value"], "status": links["status"],
         "individual_credit_eligible": True, "is_goal": False})
+    if source.HAS_PROBABILITIES:
+        # the defender's view: their scoring chance is the attacker's conceding chance and vice versa
+        mirror["p_scores"], mirror["p_concedes"] = links["p_concedes"], links["p_scores"]
+        mirror["p_scores_before"] = links["p_concedes_before"]
+        mirror["p_concedes_before"] = links["p_scores_before"]
+        mirror["reset_reason"] = links["reset_reason"]
     out = pd.concat([actions, mirror], ignore_index=True)
-    out["model"] = model
+    out["model"] = source.model_name(season)
     for col in ("match_id", "event_id", "team_id", "player_id"):
         out[col] = out[col].astype("int64")
     out["linked_event_id"] = pd.to_numeric(out["linked_event_id"]).astype("Int64")
     if out.duplicated(["match_id", "event_id"]).any():
         raise ValueError(f"{season}: duplicate (match_id, event_id) in the event table")
-    return out[EVENT_COLUMNS]
+    return out[event_columns(source)]
 
 
-def write_event_table(con, seasons=None, batch_size=300):
-    """Replace each season's matches in wyscout.vaep_values (delete then insert, per batch of matches)."""
-    con.execute(EVENT_DDL)
-    for season in seasons or oof_scoring.SEASONS:
-        rows = event_rows(season)
+def write_event_table(con, seasons=None, batch_size=300, source=oof_scoring, replace=False):
+    """Write each season's matches to wyscout.vaep_values (delete then insert, per batch of matches).
+
+    replace=True drops the table first (needed when switching to a source with different columns)."""
+    if replace:
+        con.execute("DROP TABLE IF EXISTS wyscout.vaep_values")
+    con.execute(event_ddl(source))
+    columns = ", ".join(event_columns(source))
+    for season in seasons or source.seasons():
+        rows = event_rows(season, source)
         match_ids = sorted(rows["match_id"].unique())
         t0 = time.time()
         for start in range(0, len(match_ids), batch_size):
@@ -92,7 +106,7 @@ def write_event_table(con, seasons=None, batch_size=300):
                 con.execute("BEGIN TRANSACTION")
                 con.execute("DELETE FROM wyscout.vaep_values WHERE match_id IN (SELECT UNNEST(?))",
                             [[int(m) for m in ids]])
-                con.execute(f"INSERT INTO wyscout.vaep_values SELECT {', '.join(EVENT_COLUMNS)} FROM _vaep_events")
+                con.execute(f"INSERT INTO wyscout.vaep_values SELECT {columns} FROM _vaep_events")
                 con.execute("COMMIT")
             except Exception:
                 con.execute("ROLLBACK")
@@ -113,23 +127,23 @@ STAT_TABLES = {
 # Links added from the existing tables: player rows get team_id / season_id / comp_id / minutes from
 # wyscout.player_match_stats; team rows get opponent / season_id / comp_id from wyscout.matches.
 LINK_SQL = {
-    "player_match_vaep_stats": """SELECT l.match_id, l.player_id, s.team_id, s.season_id, s.comp_id, l.year, l.term,
+    "player_match_vaep_stats": """SELECT l.match_id, l.player_id, s.team_id, s.season_id, s.comp_id, l.gender, l.year, l.term,
             s.total_minutes_tagged AS minutes_tagged, l.exposure, {stats}
         FROM _vaep_local l JOIN wyscout.player_match_stats s USING (match_id, player_id)""",
     "team_match_vaep_stats": """SELECT l.match_id, l.team_id,
             CASE WHEN m.home_team_id = l.team_id THEN m.away_team_id ELSE m.home_team_id END AS opponent_team_id,
-            m.season_id, m.comp_id, l.year, l.term, l.exposure, {stats}
+            m.season_id, m.comp_id, l.gender, l.year, l.term, l.exposure, {stats}
         FROM _vaep_local l JOIN wyscout.matches m USING (match_id)""",
     "player_term_vaep_stats": "SELECT * FROM _vaep_local",
     "team_term_vaep_stats": "SELECT * FROM _vaep_local",
 }
 
 
-def write_stat_tables(con):
+def write_stat_tables(con, source=oof_scoring):
     """CREATE OR REPLACE the four VAEP stat tables from the local match / term tables. Returns row counts."""
     counts = {}
     for table, (scope, level) in STAT_TABLES.items():
-        local = match_tables.load(scope) if level == "match" else term_tables.load(scope)
+        local = match_tables.load(scope, source) if level == "match" else term_tables.load(scope, source)
         stat_cols = ", ".join(f"l.{c}" for c in match_tables.stat_columns(scope))
         con.register("_vaep_local", local)
         try:
