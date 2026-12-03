@@ -1,6 +1,6 @@
 # Database schema: `wyscout_dev.wyscout`
 
-Generated 02 Dec 2026 from the live database by `schema_docs/build.py`. For the interactive version (every table, every column, click to see joins) open [`schema_map.html`](schema_map.html) in a browser after cloning.
+Generated 03 Dec 2026 from the live database by `schema_docs/build.py`. For the interactive version (every table, every column, click to see joins) open [`schema_map.html`](schema_map.html) in a browser after cloning.
 
 The database declares no foreign keys, so the links below are inferred from shared id columns: `match_id` -> matches, any `*team_id` -> teams, player-like ids -> players, `(match_id, event_id)` -> events, and so on. Diagrams show key columns only.
 
@@ -272,6 +272,109 @@ erDiagram
     }
 ```
 
+## VAEP
+
+```mermaid
+erDiagram
+    matches ||--o{ events : "match_id"
+    competitions ||--o{ events : "comp_id"
+    seasons ||--o{ events : "season_id"
+    teams ||--o{ events : "team_id, opponent_team_id"
+    players ||--o{ events : "player_id, pass_recipient_id, ground_duel_opponent_id, shot_goalkeeper_id, aerial_duel_opponent_id, infraction_opponent_id"
+    competitions ||--o{ matches : "comp_id"
+    seasons ||--o{ matches : "season_id"
+    teams ||--o{ matches : "home_team_id, away_team_id, winner_team_id"
+    matches ||--o{ player_match_vaep_stats : "match_id"
+    players ||--o{ player_match_vaep_stats : "player_id"
+    teams ||--o{ player_match_vaep_stats : "team_id"
+    seasons ||--o{ player_match_vaep_stats : "season_id"
+    competitions ||--o{ player_match_vaep_stats : "comp_id"
+    players ||--o{ player_term_vaep_stats : "player_id"
+    competitions ||--o{ seasons : "comp_id"
+    matches ||--o{ team_match_vaep_stats : "match_id"
+    teams ||--o{ team_match_vaep_stats : "team_id, opponent_team_id"
+    seasons ||--o{ team_match_vaep_stats : "season_id"
+    competitions ||--o{ team_match_vaep_stats : "comp_id"
+    teams ||--o{ team_term_vaep_stats : "team_id"
+    matches ||--o{ vaep_values : "match_id"
+    events ||--o{ vaep_values : "event_id, linked_event_id"
+    teams ||--o{ vaep_values : "team_id"
+    players ||--o{ vaep_values : "player_id"
+    matches {
+        int64 match_id PK
+        int64 comp_id FK
+        int64 season_id FK
+        int64 home_team_id FK
+        int64 away_team_id FK
+        int64 winner_team_id FK
+        etc plus_12_more_columns
+    }
+    events {
+        int64 match_id PK
+        int64 event_id PK
+        int64 comp_id FK
+        int64 season_id FK
+        int64 team_id FK
+        int64 opponent_team_id FK
+        int64 player_id FK
+        int64 pass_recipient_id FK
+        int64 ground_duel_opponent_id FK
+        int64 shot_goalkeeper_id FK
+        int64 aerial_duel_opponent_id FK
+        int64 infraction_opponent_id FK
+        etc plus_59_more_columns
+    }
+    seasons {
+        int64 season_id PK
+        int64 comp_id FK
+        etc plus_5_more_columns
+    }
+    competitions {
+        int64 comp_id PK
+        etc plus_8_more_columns
+    }
+    teams {
+        int64 team_id PK
+        etc plus_10_more_columns
+    }
+    players {
+        int64 player_id PK
+        etc plus_17_more_columns
+    }
+    vaep_values {
+        int64 match_id PK
+        int64 event_id PK
+        int64 linked_event_id FK
+        int64 team_id FK
+        int64 player_id FK
+        etc plus_22_more_columns
+    }
+    team_match_vaep_stats {
+        int64 match_id FK
+        int64 team_id FK
+        int64 opponent_team_id FK
+        int64 season_id FK
+        int64 comp_id FK
+        etc plus_27_more_columns
+    }
+    player_match_vaep_stats {
+        int64 match_id FK
+        int64 player_id FK
+        int64 team_id FK
+        int64 season_id FK
+        int64 comp_id FK
+        etc plus_24_more_columns
+    }
+    team_term_vaep_stats {
+        int64 team_id FK
+        etc plus_30_more_columns
+    }
+    player_term_vaep_stats {
+        int64 player_id FK
+        etc plus_26_more_columns
+    }
+```
+
 ## Other stats
 
 ```mermaid
@@ -393,6 +496,7 @@ erDiagram
 | Derived | `cluster_definitions` | 309 | 6 | `none` | event_clustering |
 | Derived | `duel_outcome_probs` | 9,417,606 | 10 | `none` | duel_outcome_prediction |
 | Derived | `pass_completion_probs` | 21,656,648 | 7 | `none` | pass_completion_prediction |
+| Derived | `vaep_values` | 13,204,472 | 27 | `match_id, event_id` | vaep |
 | Stats & ops | `team_match_stats` | 59,972 | 435 | `match_id, team_id` |  |
 | Stats & ops | `player_match_stats` | 1,063,403 | 396 | `match_id, player_id` |  |
 | Stats & ops | `team_season_stats` | 10,056 | 226 | `team_id, comp_id, season_id` |  |
@@ -404,5 +508,9 @@ erDiagram
 | Stats & ops | `player_match_phase_stats` | 8,459,053 | 33 | `none` | phases_of_play |
 | Stats & ops | `team_season_phase_stats` | 104,947 | 46 | `none` | phases_of_play |
 | Stats & ops | `player_season_phase_stats` | 1,977,086 | 34 | `none` | phases_of_play |
-| Stats & ops | `stat_formulas` | 765 | 11 | `scope, stat_col` |  |
-| Stats & ops | `ingest_log` | 253,540 | 6 | `entity, key` |  |
+| Stats & ops | `team_match_vaep_stats` | 16,956 | 32 | `none` | vaep |
+| Stats & ops | `player_match_vaep_stats` | 293,075 | 29 | `none` | vaep |
+| Stats & ops | `team_term_vaep_stats` | 1,200 | 31 | `none` | vaep |
+| Stats & ops | `player_term_vaep_stats` | 29,393 | 27 | `none` | vaep |
+| Stats & ops | `stat_formulas` | 809 | 11 | `scope, stat_col` |  |
+| Stats & ops | `ingest_log` | 262,018 | 6 | `entity, key` |  |

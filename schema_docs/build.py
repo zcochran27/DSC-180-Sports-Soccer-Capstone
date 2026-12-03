@@ -28,11 +28,12 @@ LAYERS = [
                  "player_seasons"]],
     ["Events", ["events", "event_tags", "possessions"]],
     ["Derived", ["event_phases", "phases", "chances", "chance_events", "event_clusters", "cluster_definitions",
-                 "duel_outcome_probs", "pass_completion_probs"]],
+                 "duel_outcome_probs", "pass_completion_probs", "vaep_values"]],
     ["Stats & ops", ["team_match_stats", "player_match_stats", "team_season_stats", "player_season_stats",
                      "team_term_stats", "player_term_stats", "team_match_phase_stats", "team_match_phase_transitions",
                      "player_match_phase_stats", "team_season_phase_stats", "player_season_phase_stats",
-                     "stat_formulas", "ingest_log"]],
+                     "team_match_vaep_stats", "player_match_vaep_stats", "team_term_vaep_stats",
+                     "player_term_vaep_stats", "stat_formulas", "ingest_log"]],
 ]
 
 # repo module that writes the table (others come from the Wyscout loader or earlier pipelines)
@@ -43,6 +44,8 @@ SOURCES = {
     "chances": "chance_origins", "chance_events": "chance_origins",
     "event_clusters": "event_clustering", "cluster_definitions": "event_clustering",
     "duel_outcome_probs": "duel_outcome_prediction", "pass_completion_probs": "pass_completion_prediction",
+    "vaep_values": "vaep", "team_match_vaep_stats": "vaep", "player_match_vaep_stats": "vaep",
+    "team_term_vaep_stats": "vaep", "player_term_vaep_stats": "vaep",
 }
 
 TEAM_COLS = {"team_id", "home_team_id", "away_team_id", "winner_team_id", "opponent_team_id", "team_in_possession_id",
@@ -51,7 +54,7 @@ PLAYER_COLS = {"player_id", "shot_player_id", "origin_player_id", "turnover_play
                "pass_recipient_id", "shot_goalkeeper_id", "ground_duel_opponent_id", "aerial_duel_opponent_id",
                "infraction_opponent_id"}
 EVENT_COLS = {"event_id", "first_event_id", "last_event_id", "origin_event_id", "related_event_id",
-              "root_shot_event_id", "last_shot_event_id"}
+              "root_shot_event_id", "last_shot_event_id", "linked_event_id"}
 # tables whose ids are only unique within a match: their joins also use match_id
 MATCH_SCOPED = {"events", "possessions", "phases", "chances"}
 
@@ -65,6 +68,8 @@ DIAGRAMS = [
     ("Phase-of-play stats", ["matches", "seasons", "teams", "players", "phases", "team_match_phase_stats",
                              "team_match_phase_transitions", "player_match_phase_stats", "team_season_phase_stats",
                              "player_season_phase_stats"]),
+    ("VAEP", ["matches", "events", "seasons", "competitions", "teams", "players", "vaep_values",
+              "team_match_vaep_stats", "player_match_vaep_stats", "team_term_vaep_stats", "player_term_vaep_stats"]),
     ("Other stats", ["matches", "seasons", "competitions", "teams", "players", "team_match_stats",
                      "player_match_stats", "team_season_stats", "player_season_stats", "team_term_stats",
                      "player_term_stats"]),
