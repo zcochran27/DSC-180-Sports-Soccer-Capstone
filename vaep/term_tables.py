@@ -17,39 +17,42 @@ MotherDuck is only READ (term exposure).
 """
 import pandas as pd
 
-from vaep import match_tables
+from vaep import match_tables, oof_scoring
 
-OUT = match_tables.OUT
 TERM_TABLES = {"player": "player_term_stats", "team": "team_term_stats"}
 
 
-def build(con):
+def build(con, source=oof_scoring):
+    """Term tables from the match tables of this value source (oof_scoring or final_values)."""
+    folder = match_tables.out_dir(source)
     out = {}
     for scope, table in TERM_TABLES.items():
         key = match_tables.SCOPES[scope]["key"]
         stems = match_tables.SCOPES[scope]["stems"]
-        matches = match_tables.load(scope)
+        matches = match_tables.load(scope, source)
+        # one row per (id, year, term), so it joins wyscout.<scope>_term_stats; gender = that of most of its
+        # matches (Wyscout has a few women's players in a men's match row with no minutes)
         group = [key, "year", "term"]
         totals = matches.groupby(group, as_index=False).agg(
+            gender=("gender", lambda g: g.mode().iat[0]),
             matches_vaep=("match_id", "nunique"), exposure_vaep=("exposure", "sum"),
             **{f"total_{s}": (f"total_{s}", "sum") for s in stems})
         # Players: tagged minutes / 90 (the term table's `exposure` misses the ~30% of match rows whose
         # average_ inputs are empty, so it undercounts minutes). Teams: the term exposure.
         base = "total_minutes_tagged / 90.0" if scope == "player" else "exposure"
-        terms = con.execute(f"SELECT {key}, year, term, {base} AS exposure_term FROM wyscout.{table} "
-                            "WHERE year >= 2021").df()
-        totals = totals.merge(terms, on=group, how="left")
+        terms = con.execute(f"SELECT {key}, year, term, {base} AS exposure_term FROM wyscout.{table}").df()
+        totals = totals.merge(terms, on=[key, "year", "term"], how="left")
         exposure = totals["exposure_vaep"].where(totals["exposure_vaep"] > 0)
         for s in stems:
             totals[f"average_{s}"] = totals[f"total_{s}"] / exposure
         totals["vaep_exposure_share"] = totals["exposure_vaep"] / totals["exposure_term"]
-        totals = totals[group + ["matches_vaep", "exposure_vaep", "exposure_term", "vaep_exposure_share"]
+        totals = totals[[key, "gender", "year", "term"] + ["matches_vaep", "exposure_vaep", "exposure_term", "vaep_exposure_share"]
                         + match_tables.stat_columns(scope)]
-        totals.to_parquet(OUT / f"{scope}_term_vaep.parquet", index=False)
+        totals.to_parquet(folder / f"{scope}_term_vaep.parquet", index=False)
         out[scope] = totals
         print(f"{scope}_term_vaep: {len(totals):,} rows")
     return out
 
 
-def load(scope):
-    return pd.read_parquet(OUT / f"{scope}_term_vaep.parquet")
+def load(scope, source=oof_scoring):
+    return pd.read_parquet(match_tables.out_dir(source) / f"{scope}_term_vaep.parquet")

@@ -40,10 +40,25 @@ DATASETS = {"2021_fall": "men2019_2024_windows", "2022_fall": "men2019_2024_wind
 RAW = {"2021_fall": "men2019_2024", "2022_fall": "men2019_2024", "2023_fall": "men2019_2024",
        "2024_fall": "men2019_2024", "2025_fall": "men2025_fall"}
 TARGETS = ["scores", "concedes"]
+HAS_PROBABILITIES = True
 TRAIN_THREADS = 16          # speed only: the model settings are vaep.run_multiseason.PARAMETERS
 
 
 # ---------------------------------------------------------------- inputs
+
+def seasons():
+    return list(SEASONS)
+
+
+def season_parts(season):
+    """(gender, year, term) of a season name such as '2024_fall'."""
+    year, term = season.split("_")
+    return "male", int(year), term.capitalize()
+
+
+def model_name(season):
+    return f"catboost_c3_h10_without_{season}"
+
 
 def actions_file(season):
     return ROOT / "vaep" / "outputs" / DATASETS[season] / f"common_{season}_actions.jsonl.gz"
