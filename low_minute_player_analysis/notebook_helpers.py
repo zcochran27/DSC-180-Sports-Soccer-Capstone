@@ -1,8 +1,6 @@
-"""Shared plotting and summary helpers for the reconstruction-validation notebooks.
+"""Shared plotting and summary helpers for the low-minute notebooks.
 
-Colors follow the validated default categorical palette (dataviz skill): the raw low-minute baseline is a
-neutral gray. There are 11 methods but only 6 hues, so a hue is shared only by methods that are never drawn in the
-same chart (the comparison chart uses raw, shrink, ridge, ridge_kalman, knn, ot_group and gru, all distinct).
+Colors follow a neutral categorical palette: the raw low-minute baseline is gray, the ridge orange.
 """
 import matplotlib.pyplot as plt
 import numpy as np
@@ -10,16 +8,9 @@ import pandas as pd
 
 from low_minute_player_analysis import checkpoints, reconstruction_eval as ev
 
-METHOD_ORDER = ["raw", "shrink", "ridge", "knn", "ot_1d", "ot_joint", "ot_group",
-                "kalman", "kalman_blend", "ridge_kalman", "gru"]
-CURVE_METHODS = ["raw", "shrink", "ridge_kalman", "ridge", "knn", "ot_group", "gru"]  # drawn in the comparison chart (final ridge on top of its near-identical variant)
-LABELS = {"raw": "Raw (no adjustment)", "shrink": "Minutes shrinkage", "ridge": "Ridge regression (final)",
-          "knn": "Similar-player KNN", "ot_1d": "OT: per-stat quantiles", "ot_joint": "OT: whole vector",
-          "ot_group": "OT: per stat group", "kalman": "Kalman (state space)",
-          "kalman_blend": "Kalman + observed blend", "ridge_kalman": "Ridge + Kalman", "gru": "GRU sequence model"}
-COLORS = {"raw": "#898781", "shrink": "#2a78d6", "ridge": "#eb6834", "knn": "#1baf7a",
-          "ot_1d": "#eda100", "ot_joint": "#e87ba4", "ot_group": "#008300",
-          "kalman": "#1baf7a", "kalman_blend": "#eda100", "ridge_kalman": "#e87ba4", "gru": "#eda100"}
+METHOD_ORDER = ["raw", "ridge"]
+LABELS = {"raw": "Raw per 90 (no adjustment)", "ridge": "Ridge regression"}
+COLORS = {"raw": "#898781", "ridge": "#eb6834", "truth": "#2a78d6"}
 SURFACE, INK, INK2, MUTED, GRID, AXIS = "#fcfcfb", "#0b0b0b", "#52514e", "#898781", "#e1e0d9", "#c3c2b7"
 SEQ_BLUE = ["#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95"]
 
@@ -209,15 +200,15 @@ def group_bars(imp, method, title):
     return ax
 
 
-# --- paired comparison versus the final ridge ---
+# --- paired comparison: raw baseline versus the ridge ---
 
 def load_paired(tag="results"):
     return pd.read_parquet(checkpoints.RESULTS_DIR / f"{tag}_paired.parquet")
 
 
 def paired_summary(p, methods):
-    """Per method and minutes bin: mean paired difference vs the final ridge (negative = better) and the number
-    of the 14 gender/group sets where the 95% interval is entirely below (better) or above (worse) 0."""
+    """Per method and minutes bin: mean paired difference vs the ridge (negative = better than the ridge) and the
+    number of the 14 gender/group sets where the 95% interval is entirely below (better) or above (worse) 0."""
     d = p[p["method"].isin(methods)].copy()
     d["better"], d["worse"] = d["hi"] < 0, d["lo"] > 0
     g = d.groupby(["method", "checkpoint"]).agg(mean_diff=("mean_diff", "mean"), better=("better", "sum"),

@@ -1,20 +1,19 @@
-"""Step 2: map low-minute seasons to a full-season profile with the ridge model, on CONTEXT-ADJUSTED data.
+"""Step 2: map low-minute seasons to a full-season profile with the low-minute ridge, on CONTEXT-ADJUSTED data.
 
-Same method as low_minute_player_analysis (the final "ridge": minutes-conditional z-scores, z * sqrt(250/m),
-log minutes, matches, minutes per match -> weighted RidgeCV), rebuilt on the adjusted match table:
+The model is low_minute_player_analysis.ridge (minutes-conditional z-scores, z * sqrt(250/m), log minutes,
+matches, minutes per match -> weighted RidgeCV), fitted here on the adjusted match table:
   * unit: player-season (player_id, year), main group = most minutes (audit_counts.assign_groups: seasons with an
-    unmapped position or a tied top group are dropped, as before), all Fall games
+    unmapped position or a tied top group are dropped), all Fall games
   * truth: seasons with >= 900 minutes, per 90 of the adjusted totals over the whole season
   * prefixes: the first k games of a truth season while cumulative minutes <= 750 (one row per k)
   * per 90 of an event-based stem (xPass, xDuel, chance, VAEP) uses only the minutes of games where it has a value
-  * applied to seasons with 150-750 minutes (user: 750+ keep their observed adjusted per 90, < 150 get no row)
-Differences from the original code, all mechanical: low per-90s missing in a prefix are filled with the training
-mean before the z-scores, training rows with a missing truth value are dropped, and only non-negative stems are
-clipped at 0 (VAEP is signed).
+  * applied to seasons with 150-750 minutes: seasons above 750 minutes keep their observed adjusted per 90 and
+    seasons below 150 minutes get no row
+  * only non-negative stems are clipped at 0 (VAEP is signed: stat_list.SIGNED)
 
     pools = build_pools(match_table, keep)               # {gender: (truth, prefixes)}
     scores = validate(pools)                              # out-of-fold nrmse by minutes bin, ridge vs raw
-    estimates = apply(pools, season_p90, keep)            # final per 90 for 150-750 minute seasons
+    estimates = apply(pools, season_p90, keep)            # per 90 for 150-750 minute seasons
 """
 import numpy as np
 import pandas as pd
@@ -23,12 +22,9 @@ from sklearn.model_selection import GroupKFold
 from sklearn.preprocessing import StandardScaler
 
 from gold_stats import stat_list as sl
-from low_minute_player_analysis import distribution_norm
+from low_minute_player_analysis import ridge
 
-# Same settings as low_minute_player_analysis.reconstruct_methods / reconstruction_eval (copied, because those
-# modules import optimal-transport and torch packages that the ridge does not need)
-REF_MINUTES = 250.0
-RIDGE_ALPHAS = np.logspace(-2, 4, 13)
+# Minutes bins used for scoring (as in low_minute_player_analysis.reconstruction_eval)
 BIN_EDGES = [0, 375, 625, 750.1]
 BIN_LABELS = [250, 500, 750]
 
@@ -112,49 +108,14 @@ def group_stems(pool, group):
     return [s for s in stems if pool[f"full_{s}"].std() > 0]
 
 
-# ---------------------------------------------------------------- the ridge model
-
-def get_low(df, stems):
-    return df[[f"low_{s}" for s in stems]].set_axis(stems, axis=1)
-
-
-def get_full(df, stems):
-    return df[[f"full_{s}" for s in stems]].set_axis(stems, axis=1)
-
-
-def _low(df, stems, means):
-    return get_low(df, stems).fillna(means)
-
-
-def _features(low, df, norm):
-    minutes = df["actual_minutes"].to_numpy()
-    z = distribution_norm.minutes_z(norm, low.to_numpy(), minutes)
-    s = np.sqrt(REF_MINUTES / minutes)[:, None]
-    matches = df["n_matches"].to_numpy()
-    return np.hstack([z, z * s, np.log(minutes)[:, None], matches[:, None], (minutes / matches)[:, None]])
-
-
 def fit(T, stems):
-    """Fit the ridge on training prefixes T (rows with a missing truth are dropped)."""
-    T = T.dropna(subset=[f"full_{s}" for s in stems])
-    means = get_low(T, stems).mean()
-    low = _low(T, stems, means)
-    norm = distribution_norm.fit_minutes_norm(low, T["actual_minutes"])
-    features = _features(low, T, norm)
-    scaler = StandardScaler().fit(features)
-    model = RidgeCV(alphas=RIDGE_ALPHAS, alpha_per_target=True)
-    model.fit(scaler.transform(features), get_full(T, stems).to_numpy(), sample_weight=T["weight"].to_numpy())
-    return {"stems": stems, "means": means, "norm": norm, "scaler": scaler, "model": model}
+    """The low-minute ridge fitted on training prefixes T (rows with a missing truth are dropped)."""
+    return ridge.fit(T, stems, signed=sl.SIGNED)
 
 
 def predict(fitted, E):
     """Estimated full-season per 90 for rows E (low_<stem>, actual_minutes, n_matches)."""
-    stems = fitted["stems"]
-    features = _features(_low(E, stems, fitted["means"]), E, fitted["norm"])
-    out = pd.DataFrame(fitted["model"].predict(fitted["scaler"].transform(features)), index=E.index, columns=stems)
-    clip = [s for s in stems if s not in sl.SIGNED]
-    out[clip] = out[clip].clip(lower=0)
-    return out
+    return ridge.predict(fitted, E)
 
 
 def score_volumes(truth, estimates, w, stems, info):
@@ -184,8 +145,8 @@ def validate(pools):
                 T, E = gp[~is_test], gp[is_test]
                 fitted = fit(T, stems)
                 est["ridge"].loc[E.index] = predict(fitted, E).to_numpy()
-                est["raw"].loc[E.index] = _low(E, stems, fitted["means"]).to_numpy()
-            truth = get_full(gp, stems)
+                est["raw"].loc[E.index] = ridge.get_low(E, stems).fillna(fitted["means"]).to_numpy()
+            truth = ridge.get_full(gp, stems)
             for b in BIN_LABELS:
                 in_bin = (gp["bin"] == b).to_numpy()
                 w = gp["weight"].to_numpy()[in_bin]
@@ -197,7 +158,7 @@ def validate(pools):
 
 
 def apply(pools, rows, keep):
-    """Final per 90 (adjusted layer) for every kept season with MIN_MINUTES <= minutes <= MAX_MINUTES.
+    """Per 90 (adjusted layer) for every kept season with MIN_MINUTES <= minutes <= MAX_MINUTES.
     Ridge fitted per gender x group on that group's whole pool. Index = (player_id, year)."""
     p90 = season_p90(rows, "adj")
     info = rows.groupby(KEYS).agg(actual_minutes=("minutes", "sum"), n_matches=("minutes", "size"))
