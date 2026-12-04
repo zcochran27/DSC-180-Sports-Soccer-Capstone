@@ -5,7 +5,7 @@ ground_duel_related_duel_id (an offensive_duel or a dribble). Scope as in event_
 season, tournaments removed (match_filter), men and women separately, goalkeeper / unknown-position defenders
 dropped (event_clustering.event_data.clean_events).
 
-Label (one source for both players, user): the defender's flags, recovered > stopped > beat
+Label (one source for both players): the defender's flags, recovered > stopped > beat
 (event_clustering.duel_clustering.duel_zones.defensive_outcome). The attacker of the same duel gets the mirror:
 beat = attacker beat the defender, recovered = attacker dispossessed, stopped = attacker stopped.
 

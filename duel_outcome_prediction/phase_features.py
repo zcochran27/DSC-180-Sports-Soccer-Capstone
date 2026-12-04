@@ -1,4 +1,4 @@
-"""Phase of play BEFORE the duel (user's choice).
+"""Phase of play BEFORE the duel.
 
 The phase on the duel row itself leaks the result: phases_of_play labels a defender who wins the ball as side
 'in'. So the feature comes from the last event of the same match and period whose timestamp is strictly before the

@@ -1,4 +1,4 @@
-"""Write the duel probabilities to MotherDuck as their own table (user: separate tables keyed by event_id, not
+"""Write the duel probabilities to MotherDuck as their own table (keyed by event_id, not
 columns on wyscout.events, so an events reload cannot wipe them).
 
 wyscout.duel_outcome_probs   one row per ground-duel EVENT ROW: the defender's row and the attacker's row of a

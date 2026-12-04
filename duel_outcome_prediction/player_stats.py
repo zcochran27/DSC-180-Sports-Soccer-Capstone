@@ -1,6 +1,6 @@
 """Expected-outcome features per duel, per player-match and per player-season.
 
-Both players of a duel get the same probabilities, read from their own side (user: "both sides, mirrored"):
+Both players of a duel get the same probabilities, read from their own side (both sides, mirrored):
 
     defender                          attacker (offensive duel or dribble)
     recovered    x_recovered = p_recovered     dispossessed   x_dispossessed = p_recovered

@@ -1,7 +1,7 @@
 """Score events with the saved fold models (results/<gender>/models/fold_<k>.txt).
 
 Cohort duels already have out-of-fold probabilities (duel_expected.parquet). Every other duel in wyscout.events
-(other terms and years, tournaments; user: "cohort + score the rest") gets the AVERAGE of the 5 fold models'
+(other terms and years, tournaments) gets the AVERAGE of the 5 fold models'
 probabilities, with the same features, built the same way.
 
     models = scoring.load_fold_models("female")

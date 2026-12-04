@@ -16,8 +16,7 @@ Attacker duel stems (the player's offensive_duel / dribble rows, label from the 
 Team rows: the same stems summed over the team's events, plus xpass_*_against (the opponent's passes against
 this team). The duel stems need no _against: the opponent's defending is this team's attacking side.
 
-Every event that has a probability counts (cohort out-of-fold values and fold-average values elsewhere;
-user's choice).
+Every event that has a probability counts (cohort out-of-fold values and fold-average values elsewhere).
 """
 import numpy as np
 import pandas as pd

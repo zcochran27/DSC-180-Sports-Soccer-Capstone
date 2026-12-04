@@ -1,7 +1,7 @@
 """Open-play passes with their outcome, geometry, type tags, phase before the pass and speed-of-play features.
 
 Scope as the duel model: 2021-2025 Fall regular season, tournaments removed, men and women separately.
-One row per event with type_primary 'pass' and a pass_accurate value (user: open-play passes only). Label =
+One row per event with type_primary 'pass' and a pass_accurate value (open-play passes only). Label =
 pass_accurate. Passes with no position group, no start / end location, an end at (0, 0), no length / angle or no
 timestamp are dropped (counted in the .drops.csv).
 

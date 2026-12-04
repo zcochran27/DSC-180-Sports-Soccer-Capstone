@@ -1,13 +1,28 @@
 # Expected-outcome stats on the stat tables
 
-This module turns the event-level probabilities from `pass_completion_prediction/` (`wyscout.pass_completion_probs`)
-and `duel_outcome_prediction/` (`wyscout.duel_outcome_probs`) into stat columns. It follows the same pattern as
-the chance stats (`chance_origins/`).
+Turns the event-level probabilities from [`pass_completion_prediction/`](../pass_completion_prediction/README.md)
+(`wyscout.pass_completion_probs`) and [`duel_outcome_prediction/`](../duel_outcome_prediction/README.md)
+(`wyscout.duel_outcome_probs`) into stat columns (expected vs actual completions and duel outcomes), following the
+same pattern as the chance stats (`chance_origins/`).
 
-| Table | How |
-|---|---|
-| `wyscout.player_match_stats`, `wyscout.team_match_stats` | `store.run_matches(con)`: `ADD COLUMN IF NOT EXISTS`, then `UPDATE` only these columns; resumable via `ingest_log` (entity `expected_outcomes`) |
-| `wyscout.player_term_stats`, `wyscout.team_term_stats` | `rollup.update_term_tables(con)` fills the existing rows. `wyscout.rollup` also calls `rollup.add_expected_outcome_stats`, so future rollups keep the columns |
+## Setup
+
+Follow the setup in the [root README](../README.md). The two probability tables must already be written, and the
+stat tables loaded and rolled up (`wyscout/`).
+
+## How to run
+
+    from expected_outcome_stats import store, rollup
+    store.run_matches(con)            # player_match_stats / team_match_stats; resumable (ingest_log entity 'expected_outcomes')
+    rollup.update_term_tables(con)    # player_term_stats / team_term_stats
+
+`wyscout.rollup` also calls `rollup.add_expected_outcome_stats`, so later rollups keep the columns.
+Tests: `python -m pytest expected_outcome_stats/tests`.
+
+## What goes into MotherDuck
+
+Columns added to existing tables (`ADD COLUMN IF NOT EXISTS`, then `UPDATE` of these columns only): 204 on
+`wyscout.player_match_stats` and `player_term_stats`, 252 on `team_match_stats` and `team_term_stats`.
 
 ## Columns
 Each stem gets `total_<stem>` (a count, or a sum of probabilities = an expected count) and `average_<stem>`
@@ -39,9 +54,9 @@ recomputed from the totals at every level, never averaged across matches, and ar
 against this team (e.g. a pressing team holds opponents below expected completion). The duel stems need no
 `_against`, because the opponent's defending is this team's attacking side.
 
-## Notes
+## Results and notes
 - Every event with a probability counts: out-of-fold values for the 2021-2025 cohort and fold-average values
-  elsewhere (user's choice). Use the event tables' `source` column if you need the cohort only.
+  elsewhere. Use the event tables' `source` column if you need the cohort only.
 - Every stat row of a processed match gets a value: totals are 0 when the player had no scored pass or duel.
   Events by players with no `player_match_stats` row (about 175 per 200 matches) have nowhere to go.
 - Attacker duels: Wyscout gives `player_id = 0` (unknown) to 12.9% of offensive-duel and 8.1% of dribble attacker
@@ -53,4 +68,3 @@ against this team (e.g. a pressing team holds opponents below expected completio
   `total_defensive_duels`.
 - **Reload gotcha:** `wyscout.load --stages match-data` rewrites stat rows. Run `store.stale_matches(con)`, then
   `store.run_matches(con, match_ids=..., force=True)`, then `rollup.update_term_tables(con)`.
-- Tests: `python -m pytest expected_outcome_stats/tests`.

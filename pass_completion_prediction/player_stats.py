@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 
 KEYS = ["match_id", "season_id", "year", "player_id", "team_id"]
-RISKY = 0.5          # a pass with at most a 50% expected completion counts as risky (my default)
+RISKY = 0.5          # a pass with at most a 50% expected completion counts as risky
 
 PASS_COLUMNS = ["match_id", "season_id", "year", "event_id", "player_id", "team_id", "opponent_team_id", "group",
                 "period_order", "ts", "x", "y", "end_x", "end_y", "pass_length", "pass_angle", "height",
