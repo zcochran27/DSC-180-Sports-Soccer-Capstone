@@ -6,15 +6,7 @@ No player ranks are emitted; ambiguous duel actors are not individual credit.
 """
 from __future__ import annotations
 
-import argparse
-from collections import Counter
-import json
 import math
-from pathlib import Path
-
-import pandas as pd
-
-from vaep.modelling import ROOT, TARGETS, dump
 
 SHOT_TYPES = {'shot', 'shot_penalty', 'shot_freekick'}
 DUEL_REVIEW = {'aerial_duel','loose_ball_duel','duel_aerial','duel_loose_ball'}
@@ -86,43 +78,3 @@ def price_actions(actions, predictions, restart_policy='reference'):
     if set(prediction_map)-seen:
         raise ValueError('Predictions refer to nonexistent actions')
     return rows
-
-
-def run(dataset, experiment, split, candidate=None):
-    registry=json.loads((experiment/'experiment.json').read_text())
-    evaluation=experiment/f'evaluation_{split}'
-    pred=pd.read_csv(evaluation/'predictions.csv.gz',dtype={'game_id':str,'action_id':str})
-    choices={t: candidate or registry['selected'][t] for t in TARGETS}
-    pairs=pred[['game_id','action_id']].copy()
-    pairs['p_scores']=pred[f"{choices['label_scores']}__label_scores"]
-    pairs['p_concedes']=pred[f"{choices['label_concedes']}__label_concedes"]
-    actions=[json.loads(line) for line in (dataset/'actions.jsonl').open()]
-    suffix=candidate or 'selected'
-    output=evaluation/f'action_values_{suffix}.csv.gz'
-    if output.exists():
-        raise ValueError('Action values already exist; choose a new experiment')
-    values=pd.DataFrame(price_actions(actions,pairs.to_dict('records')))
-    alternative=pd.DataFrame(price_actions(actions,pairs.to_dict('records'),'no_fixed_priors'))
-    values['vaep_without_fixed_restart_priors']=alternative.vaep_value
-    values.to_csv(output,index=False)
-    dump(evaluation/f'action_values_{suffix}_summary.json',dict(
-        choices=choices,status_counts=dict(Counter(values.status)),
-        reference_priors=REFERENCE_PRIORS,gap_reset_seconds=10,
-        representation='custom v3; observed post-action probability differences, not causal effects',
-        individual_credit='aerial/loose-ball representatives excluded; no player rankings',
-        excluded='first state of each period/segment, invalid predecessors, unavailable predecessor predictions',
-        sensitivity='alternate column removes fixed penalty/corner priors, keeping other resets',
-        source='https://raw.githubusercontent.com/ML-KULeuven/socceraction/master/socceraction/vaep/formula.py'))
-    print(output)
-    print(values.status.value_counts().to_string())
-    return output
-
-
-if __name__=='__main__':
-    p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--dataset',type=Path,default=ROOT/'outputs/men2025_pilot')
-    p.add_argument('--experiment',type=Path,required=True)
-    p.add_argument('--split',choices=['validation','test'],default='validation')
-    p.add_argument('--candidate',help='Explicit comparison model; default is validation-selected pair')
-    args=p.parse_args()
-    run(args.dataset,args.experiment,args.split,args.candidate)

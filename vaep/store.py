@@ -11,7 +11,7 @@
   wyscout.player_term_vaep_stats    player_id, year, term -> joins to wyscout.player_term_stats
   wyscout.team_term_vaep_stats      team_id, year, term   -> joins to wyscout.team_term_stats
 
-The stat tables are rebuilt in full (CREATE OR REPLACE) from the local Parquet in vaep/outputs/oof/stats/,
+The stat tables are rebuilt in full (CREATE OR REPLACE) from the local Parquet in vaep/outputs/stats/,
 so a match-data reload of the main stat tables does not affect them.
 
     con = common.connect()
@@ -22,7 +22,7 @@ import time
 
 import pandas as pd
 
-from vaep import match_tables, oof_scoring, phase_stats, player_team_stats, term_tables
+from vaep import match_tables, phase_stats, player_team_stats, term_tables, values
 
 # column -> type of wyscout.vaep_values; PROB_COLUMNS only exist for sources with probabilities
 EVENT_SCHEMA = {
@@ -37,18 +37,18 @@ EVENT_SCHEMA = {
 PROB_COLUMNS = ["p_scores", "p_concedes", "p_scores_before", "p_concedes_before", "reset_reason"]
 
 
-def event_columns(source=oof_scoring):
+def event_columns(source=values):
     return [c for c in EVENT_SCHEMA if source.HAS_PROBABILITIES or c not in PROB_COLUMNS]
 
 
-def event_ddl(source=oof_scoring):
+def event_ddl(source=values):
     cols = ", ".join(f"{c} {EVENT_SCHEMA[c]}" for c in event_columns(source))
     return f"CREATE TABLE IF NOT EXISTS wyscout.vaep_values ({cols}, PRIMARY KEY (match_id, event_id))"
 
 
 # ---------------------------------------------------------------- event table
 
-def event_rows(season, source=oof_scoring):
+def event_rows(season, source=values):
     """The season's action rows plus one duel_mirror row per linked defender event."""
     values = source.load_values([season])
     gender, year, term = source.season_parts(season)
@@ -86,7 +86,7 @@ def event_rows(season, source=oof_scoring):
     return out[event_columns(source)]
 
 
-def write_event_table(con, seasons=None, batch_size=300, source=oof_scoring, replace=False):
+def write_event_table(con, seasons=None, batch_size=300, source=values, replace=False):
     """Write each season's matches to wyscout.vaep_values (delete then insert, per batch of matches).
 
     replace=True drops the table first (needed when switching to a source with different columns)."""
@@ -139,7 +139,7 @@ LINK_SQL = {
 }
 
 
-# The database holds Fall 2021+ only (cleanup of 2026-12-03); the local tables still have the older seasons.
+# The database holds Fall 2021+ only; local tables built from an older snapshot can hold earlier seasons.
 MIN_YEAR, TERMS = 2021, ("Fall",)
 
 
@@ -147,7 +147,7 @@ def in_db_scope(local):
     return local[(local["year"] >= MIN_YEAR) & local["term"].isin(TERMS)]
 
 
-def write_stat_tables(con, source=oof_scoring):
+def write_stat_tables(con, source=values):
     """CREATE OR REPLACE the four VAEP stat tables from the local match / term tables (database scope rows
     only). Returns row counts."""
     counts = {}
@@ -169,23 +169,3 @@ def write_stat_tables(con, source=oof_scoring):
             raise ValueError(f"{table}: {counts[table]:,} rows written, {len(local):,} local")
         print(f"wyscout.{table}: {counts[table]:,} rows")
     return counts
-
-
-# ---------------------------------------------------------------- removing the earlier column write
-
-def remove_stat_table_columns(con):
-    """Undo the first write (2026-12-03): drop the VAEP columns from the existing stat tables and delete
-    the 'vaep' ingest_log and stat_formulas rows."""
-    for table in ("player_match_stats", "team_match_stats", "player_term_stats", "team_term_stats"):
-        names = [r[0] for r in con.execute(
-            "SELECT column_name FROM information_schema.columns WHERE table_schema='wyscout' AND table_name=?",
-            [table]).fetchall()]
-        cols = [c for c in names if c.startswith(("total_vaep", "average_vaep"))]
-        for col in cols:
-            con.execute(f'ALTER TABLE wyscout.{table} DROP COLUMN "{col}"')
-        print(f"wyscout.{table}: dropped {len(cols)} VAEP columns")
-    n_log = con.execute("SELECT count(*) FROM wyscout.ingest_log WHERE entity = 'vaep'").fetchone()[0]
-    con.execute("DELETE FROM wyscout.ingest_log WHERE entity = 'vaep'")
-    n_formula = con.execute("SELECT count(*) FROM wyscout.stat_formulas WHERE origin = 'vaep'").fetchone()[0]
-    con.execute("DELETE FROM wyscout.stat_formulas WHERE origin = 'vaep'")
-    print(f"deleted {n_log:,} ingest_log rows and {n_formula} stat_formulas rows")

@@ -1,4 +1,7 @@
-"""Generate the final 3/10 evaluation and event-review notebooks from saved artifacts."""
+"""Generate the VAEP evaluation and event-review notebooks from the saved train.py outputs.
+
+    python -m vaep.make_notebooks --execute --output vaep/outputs/models/notebooks
+"""
 from __future__ import annotations
 
 import argparse
@@ -25,12 +28,12 @@ import pandas as pd
 from IPython.display import Image, display
 
 workspace = next(p for p in (Path.cwd(), *Path.cwd().parents)
-                 if (p / 'vaep/final_310.py').exists())
+                 if (p / 'vaep/train.py').exists())
 if str(workspace) not in sys.path:
     sys.path.insert(0, str(workspace))
 vaep = workspace / 'vaep'
-run = Path(os.environ.get('VAEP_FINAL_OUTPUT', vaep / 'outputs/final_310'))
-raw = Path(os.environ.get('VAEP_FINAL_RAW', vaep / 'data/raw/final_310'))
+run = Path(os.environ.get('VAEP_MODELS', vaep / 'outputs/models'))
+raw = Path(os.environ.get('VAEP_SNAPSHOT', vaep / 'data/raw/snapshot'))
 groups = {'male': 'Men', 'female': 'Women'}
 reports = {g: json.loads((run / g / 'complete.json').read_text()) for g in groups}
 recipes = {g: json.loads((run / g / 'recipe.json').read_text()) for g in groups}
@@ -45,7 +48,7 @@ def show_figure(fig):
 
 def results_cells():
     return [
-        md("""# Final 3/10 VAEP evaluation
+        md("""# VAEP evaluation (3 previous actions, 10-action outlook)
 
 Two NCAA Division I CatBoost pipelines estimate scoring and conceding probabilities separately for men's and women's matches. Each state uses the current converted action and its two predecessors. Each label covers the current action and nine following actions in the same period and conversion segment. The pipeline uses a custom Wyscout v3 action representation.
 
@@ -104,13 +107,13 @@ ax.set(ylabel='Source events with a score (%)', xlabel='Fall season', ylim=(0, 1
 ax.legend(frameon=False)
 ax.spines[['top', 'right']].set_visible(False)
 show_figure(fig)"""),
-        md("""The consolidated local outputs are `outputs/final_310/male/event_vaep_male.parquet` and `outputs/final_310/female/event_vaep_female.parquet`. Each contains `event_id`, `vaep_offensive`, `vaep_defensive`, and `vaep_value`. See the event-review notebook for how the component values relate to source events and modeled probabilities."""),
+        md("""The consolidated local outputs are `outputs/models/male/event_vaep_male.parquet` and `outputs/models/female/event_vaep_female.parquet`. Each contains `event_id`, `vaep_offensive`, `vaep_defensive`, and `vaep_value`. See the event-review notebook for how the component values relate to source events and modeled probabilities."""),
     ]
 
 
 def event_cells():
     return [
-        md("""# Final VAEP event review
+        md("""# VAEP event review
 
 This notebook checks the exported action values against the frozen models and reviews illustrative passes. It uses Fall 2025 for examples and Fall 2025–2026 for descriptive coverage by Wyscout source event type. Fall 2026 contributes no test metrics. All queries use local Parquet."""),
         code(SETUP),
@@ -146,7 +149,7 @@ display(types.loc[types.event_type.isin(['pass', 'duel', 'interception', 'shot',
 For each group, seed 19 selects the order of candidate matches. We review eight accepted matches and select the highest and lowest total-VAEP pass with a measured endpoint and a complete ten-action label window in that sample. The men's reviewed pilot matches are excluded from the sample. These cases illustrate how to read scores and do not characterize the full distribution."""),
         code("""import random
 from catboost import CatBoostClassifier
-from vaep.final_310 import TARGETS, has_label, predict, prepare_match
+from vaep.train import TARGETS, has_label, predict, prepare_match
 from vaep.value_actions import price_actions
 from vaep.plot_actions import draw_action, pitch
 
@@ -229,8 +232,8 @@ display(pd.DataFrame(records).round(5).T)"""),
 
 def build(output, execute):
     output.mkdir(parents=True, exist_ok=True)
-    for name, cells in (("03_final_310_evaluation", results_cells()),
-                        ("04_final_310_event_review", event_cells())):
+    for name, cells in (("01_evaluation", results_cells()),
+                        ("02_event_review", event_cells())):
         notebook = nbf.v4.new_notebook(cells=cells, metadata={
             "kernelspec": dict(name="python3", display_name="Python 3", language="python"),
         })

@@ -1,4 +1,4 @@
-"""VAEP split by phase of play: wide columns added to the local VAEP match tables (user's choices, 2026-12-03).
+"""VAEP split by phase of play: wide columns added to the local VAEP match tables.
 
 Each credited VAEP row of wyscout.vaep_values is joined to wyscout.event_phases on (match_id, event_id) and
 labelled from the ACTOR's view: the phase when the actor's team is the team in possession, otherwise its
@@ -20,7 +20,7 @@ Columns (<p> = phase name):
                           mirror rows for the other team (the phase stats tables' definition)
   vaep_phase_share        phased vaep_actions / vaep_actions (coverage)
 
-Action-group columns (user's choices, 2026-12-03), same prefixes as above (total_, average_, teams per10_):
+Action-group columns, same prefixes as above (total_, average_, teams per10_):
   <g>_in_<p>, <g>_actions_in_<p>   g = vaep_passing, vaep_dribbling for the 5 OFFENSIVE phases
                                    (set_play, direct, transition, finish, build_up);
                                    g = vaep_defensive_duels for the 5 DEFENSIVE phases (their mirrors).
@@ -35,14 +35,14 @@ duel_mirror rows; teams = the team's own priced actions. Team vaep_against_in_<p
 same phases, seen from this team's view: against_in_defending_build_up is what the opponent generated in its
 build_up, so a team's total_vaep_in_build_up = the opponent's total_vaep_against_in_defending_build_up.
 
-    phase_stats.add_match_columns(con, source=final_values)   # rewrites {player,team}_match_vaep.parquet
-    term_tables.build(con, source=final_values)               # sums them into the term tables
+    phase_stats.add_match_columns(con)   # rewrites {player,team}_match_vaep.parquet
+    term_tables.build(con)               # sums them into the term tables
 """
 import numpy as np
 import pandas as pd
 
 from phases_of_play.config import MIRROR, PHASES
-from vaep import match_tables, oof_scoring
+from vaep import match_tables, values
 from vaep.player_team_stats import GROUPS
 
 PHASE_NAMES = PHASES + [MIRROR[p] for p in PHASES if MIRROR[p] != p]
@@ -240,11 +240,11 @@ def _query(con, sql, match_ids, batch_size):
     return pd.concat(parts, ignore_index=True)
 
 
-def add_match_columns(con, source=oof_scoring, batch_size=2000):
+def add_match_columns(con, source=values, batch_size=2000):
     """Add the phase columns to the local {player,team}_match_vaep.parquet of this source (rewrites them).
 
-    Reads wyscout.vaep_values / event_phases / phases / matches (the published VAEP, so use the source that
-    was written to MotherDuck). Returns a summary dict."""
+    Reads wyscout.vaep_values / event_phases / phases / matches (the published VAEP, so run it after
+    store.write_event_table). Returns a summary dict."""
     folder = match_tables.out_dir(source)
     summary = {}
     for scope in ("player", "team"):
@@ -294,7 +294,7 @@ def has_phase_columns(table):
     return "vaep_phase_share" in table.columns
 
 
-def check_identities(con=None, source=oof_scoring):
+def check_identities(con=None, source=values):
     """Local checks: phase totals + unphased <= totals, and the team in/against identity. Returns a dict."""
     team = match_tables.load("team", source)
     player = match_tables.load("player", source)

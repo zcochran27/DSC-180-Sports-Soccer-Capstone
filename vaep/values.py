@@ -1,16 +1,15 @@
-"""Aarav's final_310 VAEP values attached to their converted actions (ids and action columns only).
+"""The VAEP values from train.py attached to their converted actions (ids and action columns).
 
-His files (vaep/outputs/event_vaep_male.parquet, event_vaep_female.parquet) hold event_id, vaep_offensive,
-vaep_defensive and vaep_value for every source event of his snapshot, with the value on the action's primary
-source event and NULL elsewhere. This module does not change any value. It re-runs the same conversion his
-pipeline runs (final_310.is_complete_match + convert.convert_events on his snapshot, vaep/data/raw/final_310/)
-to recover, for each valued event: match, team, player, period / time, action type / result / body part, and
-the merged source events of linked duels (for the duel_mirror credit in player_team_stats).
+train.py writes outputs/models/<gender>/event_vaep_<gender>.parquet: event_id, vaep_offensive, vaep_defensive and
+vaep_value for every source event of the snapshot, with the value on the action's primary source event and NULL
+elsewhere. This module does not change any value. It re-runs the same conversion train.py runs
+(train.is_complete_match + convert.convert_events on the snapshot in data/raw/snapshot/) to recover, for each
+valued event: match, team, player, period / time, action type / result / body part, and the merged source events
+of linked duels (for the duel_mirror credit in player_team_stats).
 
-Seasons are his snapshot partitions, named <gender>_<year>_<term> (e.g. female_2025_fall).
+Seasons are the snapshot partitions, named <gender>_<year>_<term> (e.g. female_2025_fall).
 
-    python -m vaep.final_310 download        # his read-only snapshot export (once)
-    final_values.run_all()                   # vaep/outputs/final/values/<season>.parquet
+    values.run_all()                   # outputs/values/<season>.parquet
 """
 import json
 import time
@@ -21,24 +20,24 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-from vaep.build_multiseason import iter_matches
 from vaep.convert import convert_events
-from vaep.final_310 import DEFAULT_RAW, filename, is_complete_match, snapshot_partitions
+from vaep.extract import iter_matches
+from vaep.train import DEFAULT_OUTPUT, DEFAULT_RAW, filename, is_complete_match, snapshot_partitions
 from vaep.value_actions import DUEL_REVIEW, SHOT_TYPES
 
 ROOT = Path(__file__).resolve().parent.parent
 RAW = DEFAULT_RAW
-DATA = ROOT / "vaep" / "outputs" / "final"
-VALUE_FILES = {g: ROOT / "vaep" / "outputs" / f"event_vaep_{g}.parquet" for g in ("male", "female")}
-MODEL = "final_310"
-HAS_PROBABILITIES = False      # his files carry the values only, not p_scores / p_concedes
+DATA = ROOT / "vaep" / "outputs"          # values/ (this module) and stats/ (match_tables, term_tables)
+VALUE_FILES = {g: DEFAULT_OUTPUT / g / f"event_vaep_{g}.parquet" for g in ("male", "female")}
+MODEL = "final_310"            # label stored in wyscout.vaep_values.model
+HAS_PROBABILITIES = False      # the event files carry the values only, not p_scores / p_concedes
 
 ACTION_COLUMNS = ["game_id", "action_id", "source_event_id", "source_event_ids", "period_id", "time_seconds",
                   "team_id", "player_id", "type_name", "result_name", "bodypart_name", "segment_id"]
 
 
 def partitions():
-    """season -> {match_id: game} from his snapshot manifest."""
+    """season -> {match_id: game} from the snapshot manifest."""
     manifest = json.loads((RAW / "manifest.json").read_text())
     return {filename(key)[:-len(".parquet")]: games
             for key, games in snapshot_partitions(manifest["matches"]).items()}
@@ -68,7 +67,7 @@ def raw_events_file(season):
 # ---------------------------------------------------------------- conversion
 
 def convert_match(item):
-    """Converted actions of one match, exactly as final_310.prepare_match makes them (or [] if excluded)."""
+    """Converted actions of one match, exactly as train.prepare_match makes them (or [] if excluded)."""
     game, events = item
     if not is_complete_match(game):
         return []
@@ -79,7 +78,7 @@ def convert_match(item):
 
 
 def season_values(season):
-    """His values for this season's source events: event_id, vaep_offensive, vaep_defensive, vaep_value."""
+    """The values for this season's source events: event_id, vaep_offensive, vaep_defensive, vaep_value."""
     gender = season.split("_")[0]
     con = duckdb.connect()
     return con.execute(f"""SELECT v.* FROM '{VALUE_FILES[gender].as_posix()}' v
@@ -87,7 +86,7 @@ def season_values(season):
 
 
 def build_values(season, workers=12):
-    """Save vaep/outputs/final/values/<season>.parquet in the same layout as oof_scoring's values."""
+    """Save vaep/outputs/values/<season>.parquet: one row per converted action with its values."""
     path = DATA / "values" / f"{season}.parquet"
     if path.exists():
         print(f"{season}: values already attached")
@@ -123,7 +122,7 @@ def build_values(season, workers=12):
     out = out.drop(columns="event_id")
     out.to_parquet(path, index=False)
     print(f"{season}: {len(out):,} actions, {int((out.status == 'priced').sum()):,} valued "
-          f"({len(valued):,} in his file), {out.game_id.nunique():,} matches ({time.time() - t0:.0f}s)",
+          f"({len(valued):,} in the event file), {out.game_id.nunique():,} matches ({time.time() - t0:.0f}s)",
           flush=True)
     return path
 

@@ -1,135 +1,90 @@
 # VAEP action valuation
 
-VAEP values an action by the change in its team's probability of scoring plus the reduction in its probability of conceding. The models use a custom Wyscout v3 action representation. See [conversion conventions](SEMANTICS_REVIEW.md) for treatment of linked duels, event ordering, and missing data.
+VAEP (Valuing Actions by Estimating Probabilities) gives every on-ball action a value: how much it raised its
+team's chance of scoring soon, plus how much it lowered the chance of conceding soon. This folder converts
+Wyscout v3 events into actions, trains the scoring and conceding models, values every event, and builds player
+and team VAEP stats in MotherDuck. The conversion conventions (linked duels, event order, own goals, missing
+data) are in [SEMANTICS_REVIEW.md](SEMANTICS_REVIEW.md).
 
-## Repository layout
+## The model
 
-- `extract_multiseason.py` reads existing MotherDuck data into local Parquet. The selection SQL and Fall 2025 pilot queries are documented in [sql/](sql/README.md).
-- `convert.py`, `features.py`, and `window_features.py` convert events, build action histories and labels, and retain source event IDs. The build and validation modules produce and check the modeling datasets.
-- `run_multiseason.py` trains and evaluates the historical-window models. `train.py` and `evaluate.py` reproduce the earlier pilot.
-- `value_actions.py` computes the offensive and defensive components on the original action sequence. `review_multiseason_actions.py` and `plot_actions.py` produce diagnostics.
-- `final_310.py` downloads a verified snapshot and runs the final men's and women's models, evaluation, and event export.
-- `final_values.py`, `player_team_stats.py`, `match_tables.py`, `term_tables.py` and `store.py` publish the `final_310` values and the player/team VAEP tables in MotherDuck; `extract_season.py` and `oof_scoring.py` are an out-of-fold alternative (see [Player and team stats](#player-and-team-stats-in-motherduck)).
-- `notebooks/` contains the pilot, multiseason study, final evaluation, and event review.
+- **Actions** (`convert.py`, `preprocess.py`): Wyscout events become actions with a type, result, body part,
+  start / end location and time. A linked ground duel (attacker and defender events) becomes one action on the
+  attacker's event. Matches whose converted goals do not match the final score are rejected.
+- **Features** (`features.py`): for the current action and the two before it: type, result, body part, start
+  and end location, distance and angle to goal, time since the previous action and whether it was the same
+  team; plus the period, the time in the period and the score.
+- **Labels**: did the acting team score (`scores`) or concede (`concedes`) within the current action and the
+  next 9 actions of the same period and segment.
+- **Models** (`train.py`): one CatBoost classifier per label and per gender (1,000 trees, depth 6, learning rate
+  0.03). The baseline for each is the training positive rate.
+- **Values** (`value_actions.py`): offensive value = P(score) after the action - P(score) before it; defensive
+  value = P(concede) before - P(concede) after; VAEP = offensive + defensive. When possession changes, the
+  previous probabilities are swapped to the new team's view. After a goal or a gap of more than 10 seconds the
+  "before" probabilities reset to 0, and penalties and corners use fixed prior scoring rates.
 
-## Final 3/10 models
+**Split.** Training: eligible matches through 2023. Validation: Fall 2024. Test: Fall 2025, except the 40 men's
+pilot matches (`sql/pilot_match_ids.json`) that were looked at while building the converter. Fall 2026 is only
+scored.
 
-We fit separate men's and women's CatBoost pipelines. Each group has a scoring and a conceding model. Each input uses the current action and two preceding actions. Each label covers the current action plus the next nine in the same period and conversion segment. Training uses eligible matches through 2023. Fall 2024 provides validation diagnostics and Fall 2025 is the single test season. The 40 earlier men's pilot matches are excluded from test metrics and still receive scores where eligible. Fall 2026 is scoring-only.
+## Setup
 
-| Group | Target | Fall 2025 matches | Action states | Model Brier loss | Baseline Brier loss | Brier skill |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Men | Scoring | 1,757 | 2,338,908 | 0.010783 | 0.012752 | 15.44% |
-| Men | Conceding | 1,757 | 2,338,908 | 0.004397 | 0.004611 | 4.65% |
-| Women | Scoring | 3,046 | 3,865,239 | 0.009873 | 0.011709 | 15.68% |
-| Women | Conceding | 3,046 | 3,865,239 | 0.004678 | 0.004855 | 3.65% |
+Follow the setup in the [root README](../README.md) (Python 3.12, `pip install -r requirements.txt`, `.env` with
+`MOTHERDUCK_TOKEN`). The events must be loaded in MotherDuck (`python -m wyscout.load`), and the phase-of-play
+tables (`phases_of_play/`) must exist before the phase columns are built.
 
-Brier skill is the relative loss reduction versus the corresponding training-prevalence baseline. These metrics include states where the current action itself is a goal. They evaluate probability forecasts. Player-level validity and recruitment usefulness remain open questions.
+## How to run
 
-### Run or review
-
-Use Python 3.12 from the repository root. Install the VAEP dependencies in a virtual environment. Put `MOTHERDUCK_TOKEN` in the root `.env` or environment to download. A read-only connection to the source database is sufficient. Skip the download when a verified snapshot is already available.
-
-```sh
-python -m pip install -r vaep/requirements-multiseason.txt
-python -m vaep.final_310 download
-python -m vaep.final_310 run --gender male --workers 2
-python -m vaep.final_310 run --gender female --workers 2
-```
-
-The men's run needs the original 40 pilot matches to reproduce the evaluation split. Put the original per-match event exports under `vaep/data/raw/men2025_pilot/`, or pass `--pilot` with the original pilot `matches.json` file or export directory. Use `--raw` for an existing snapshot and `--output` for the desired results directory. Repeating an interrupted run with the same inputs and output path reuses completed partitions and model fits.
-
-Use the [evaluation notebook](notebooks/03_final_310_evaluation.ipynb) for results and [event-review notebook](notebooks/04_final_310_event_review.ipynb) for source-event coverage and examples. The notebooks read existing artifacts without training. They default to the package's `outputs/final_310` and `data/raw/final_310` directories. Set `VAEP_FINAL_OUTPUT` and `VAEP_FINAL_RAW` to absolute paths when using an existing run and snapshot stored elsewhere. To execute copies for review without overwriting the checked-in notebooks:
+From the repository root:
 
 ```sh
-python -m vaep.make_final_310_notebooks --execute --output vaep/outputs/final_310/notebooks
+python -m vaep.train download                          # read-only snapshot of wyscout.events -> vaep/data/raw/snapshot/
+python -m vaep.train run --gender male --workers 2     # train, evaluate, value -> vaep/outputs/models/male/
+python -m vaep.train run --gender female --workers 2
 ```
 
-## Reproduce the multiseason study
+A rerun with the same snapshot and output folder reuses finished partitions and model fits. Each run writes
+`outputs/models/<gender>/event_vaep_<gender>.parquet` (`event_id`, `vaep_offensive`, `vaep_defensive`,
+`vaep_value`; NULL where an event has no value) plus `complete.json` with the metrics.
 
-From the repository root, use Python 3.12 in a virtual environment and set `MOTHERDUCK_TOKEN` in the root `.env` or the environment. The default extraction source is `wyscout_dev.wyscout`; a read-only share is sufficient for extraction.
+Then build and write the MotherDuck tables (in a notebook or script, `con = low_minute_player_analysis.common.connect()`):
 
-```sh
-python -m pip install -r vaep/requirements-multiseason.txt
-python -m vaep.extract_multiseason
-python -m vaep.build_multiseason --workers 3
-python -m vaep.validate_multiseason
-python -m vaep.run_multiseason --validation-only
-# After freezing the validation choices:
-python -m vaep.run_multiseason
-python -m vaep.summarize_multiseason
-python -m vaep.review_multiseason_actions
-```
-
-Open `notebooks/02_multiseason_windows.ipynb` after those steps. For the earlier 40-match Fall 2025 pilot, prepare the saved inputs using the [pilot SQL and export format](sql/README.md) and follow `notebooks/01_vaep_baseline.ipynb`.
-
-```sh
-python -m unittest discover -s vaep/tests -v
-```
-
-The historical run retained 7,436 matches and 9,404,650 common-cohort actions from men's Fall 2019–2024 and Spring 2021. Models trained through 2022, used 2023 for validation, and used 2024 for the held-out assessment. Early-season coverage is sparse. The full-data 3-context/10-horizon model reduced 2024 Brier loss by 2.28% for scoring and 4.54% for conceding versus the 24-match training control.
-
-> **Data no longer in the database (2026-12-03).** 2019, 2020 and Spring 2021 were removed from MotherDuck, so the numbers above describe the saved run and cannot be reproduced from `wyscout_dev`. `extract_multiseason.py` now selects men's Fall 2021–2024 only and writes to `data/raw/men2021_2024` by default. A fresh extraction would train on Fall 2021–2022, so its results would differ from the run above. The other multi-season scripts and notebook 02 still default to the saved `men2019_2024*` folders, so the saved run still loads. Pass `--raw` / `--dataset` / `--output` to use a new extraction. The pre-cleanup data is in `wyscout_dev_backup_20261203`.
-
-## Event-level integration
-
-Join the primary `(game_id, source_event_id)` of a converted action to `wyscout.events(match_id, event_id)`. A consolidated duel receives a single value on the primary source event. Preserve missing values as SQL `NULL`. The valuation code swaps the predecessor probabilities when possession perspective changes and applies explicit goal, gap, and restart rules.
-
-The final exports had **38,177,893 priced events** across **51,637,532 source rows**, including **5,443,450 scored Fall 2026 events**. Each run writes `event_vaep_male.parquet` or `event_vaep_female.parquet` under `vaep/outputs/final_310/{male,female}/`. Both files contain `event_id`, `vaep_offensive`, `vaep_defensive`, and `vaep_value`. The runner verifies unique event IDs in each output. For a snapshot where event IDs are globally unique, combine the two files and left-join on `event_id`. Rows without a usable value carry `NULL`.
-
-The `final_310` pipeline writes its event values locally. Raw exports and generated artifacts belong under the ignored `data/raw/` and `outputs/` paths. Those values are published in MotherDuck, with ids and player/team stats, as described below.
-
-## Player and team stats in MotherDuck
-
-The published VAEP is the `final_310` values, unchanged: men's and women's D1, Fall 2021 to Fall 2026
-(26,333 matches with values: 9,981 men's, 16,352 women's; 35,758,209 valued actions). The values were
-originally published for every regular-season term from Fall 2019 (28,087 matches, 38,177,893 valued actions);
-the 2019–2020 and Spring rows were deleted from MotherDuck on 2026-12-03 along with the rest of that data
-(the database now holds 2021+ Fall only), and nothing was re-run. Local `final_310` exports and the
-models still include those terms. `final_values.py` adds the ids and action columns his event files don't carry: it re-runs the same
-conversion `final_310` runs (`final_310.is_complete_match` + `convert.convert_events` on his snapshot in
-`vaep/data/raw/final_310/`) and attaches his values by `event_id`. Every value in his files lands on a converted
-action's primary source event; the build stops if one doesn't. His files have no scoring / conceding
-probabilities, so the event table has no `p_*` or `reset_reason` columns.
-
-| MotherDuck table | Key | Links |
-|---|---|---|
-| `wyscout.vaep_values` | `match_id, event_id` | `wyscout.events`. `credit_type = 'action'` for every converted action (`status = 'not_valued'` and NULL values where `final_310` has none); `'duel_mirror'` for the defender's event of a linked ground duel (`-vaep`, `linked_event_id` = the attacker's event) |
-| `wyscout.player_match_vaep_stats` | `match_id, player_id` | `team_id, season_id, comp_id, gender, year, term`, `minutes_tagged`, `exposure` → `player_match_stats` |
-| `wyscout.team_match_vaep_stats` | `match_id, team_id` | `opponent_team_id, season_id, comp_id, gender, year, term`, `exposure` → `team_match_stats` |
-| `wyscout.player_term_vaep_stats` | `player_id, year, term` | → `player_term_stats`; plus `gender, matches_vaep, exposure_vaep, exposure_term, vaep_exposure_share` |
-| `wyscout.team_term_vaep_stats` | `team_id, year, term` | → `team_term_stats`; same extra columns |
-
-VAEP has its own tables, like the phase stats; the main stat tables are not touched. `store.write_stat_tables`
-rebuilds the four stat tables in full, so a match-data reload of the main stat tables doesn't affect them.
-
-### Steps
 ```python
-from vaep import final_values, match_tables, phase_stats, term_tables, store
-# python -m vaep.final_310 download              (his read-only snapshot export)
-# his event files in vaep/outputs/event_vaep_male.parquet and event_vaep_female.parquet
-final_values.run_all()                                 # vaep/outputs/final/values/<gender>_<year>_<term>.parquet
-match_tables.build(con, source=final_values)           # local Parquet; con only reads MotherDuck
-phase_stats.add_match_columns(con, source=final_values)  # VAEP by phase: reads the PUBLISHED vaep_values
-term_tables.build(con, source=final_values)
-store.write_event_table(con, source=final_values, replace=True)
-store.write_stat_tables(con, source=final_values)      # writes Fall 2021+ rows only (the database scope)
+from vaep import values, match_tables, phase_stats, term_tables, store
+values.run_all()                       # outputs/values/<gender>_<year>_<term>.parquet: actions + values
+match_tables.build(con)                # outputs/stats/{player,team}_match_vaep.parquet (reads MotherDuck only)
+store.write_event_table(con)           # wyscout.vaep_values
+phase_stats.add_match_columns(con)     # VAEP by phase of play; reads the written wyscout.vaep_values
+term_tables.build(con)                 # outputs/stats/{player,team}_term_vaep.parquet
+store.write_stat_tables(con)           # the four stat tables, Fall 2021+ rows
 ```
-`phase_stats.add_match_columns` reads `wyscout.vaep_values`, so run it after `write_event_table` whenever the
-values change, then rebuild the term tables and rewrite the stat tables.
 
-### Alternative: out-of-fold values (not published)
-`oof_scoring.py` values every converted action of men's Fall 2021–2025 out of fold, each season by a CatBoost pair
-trained on the other four (same features, `run_multiseason.PARAMETERS`, `price_actions`; training rows are every
-action whose 10-action outlook is observed). Unlike `final_310`, no season's values are in-sample. Out of fold,
-predicted and observed goal rates agreed within about 0.0003 in every season. The same builders take
-`source=oof_scoring` (the default); its local files are in `vaep/outputs/oof/`. Its inputs come from
-`python -m vaep.extract_multiseason`, `python -m vaep.build_multiseason --workers 4` and
-`extract_season.export_season(2025, "Fall")`. `build_multiseason.run` fails at its final `dataset.json` summary on a
-single-season export (no train or validation dates); the season files are complete by then.
-[`notebooks/05_vaep_stats.ipynb`](notebooks/05_vaep_stats.ipynb) runs this track behind `RUN_` flags.
+`notebooks/01_evaluation.ipynb` (held-out metrics, coverage) and `notebooks/02_event_review.ipynb` (coverage by
+event type, example passes) read the saved outputs without training. `python -m vaep.make_notebooks --execute`
+regenerates them. `VAEP_MODELS` and `VAEP_SNAPSHOT` point them at a run stored elsewhere.
 
-### Stat columns
-Each stem has `total_<stem>` and `average_<stem>` (per 90).
+Tests: `python -m unittest discover -s vaep/tests -t .`
+
+**Reproducibility.** The published models were trained on a snapshot taken before seasons before Fall 2021 and
+all Spring seasons were removed from `wyscout_dev`, so their training set includes those seasons. The
+pre-removal data is in the MotherDuck database `wyscout_dev_backup_20261203` (`--database
+wyscout_dev_backup_20261203` on `download`). A snapshot of the current database trains on Fall 2021-2023 only,
+so its numbers will differ a little from the ones below.
+
+## What goes into MotherDuck
+
+| Table | Key | What |
+|---|---|---|
+| `wyscout.vaep_values` | `match_id, event_id` | One row per credited event: `credit_type = 'action'` for every converted action (NULL values and `status = 'not_valued'` where there is no value), `'duel_mirror'` for the defender's event of a linked ground duel (`-vaep`, `linked_event_id` = the attacker's event). `model = 'final_310'` |
+| `wyscout.player_match_vaep_stats` | `match_id, player_id` | `team_id, season_id, comp_id, gender, year, term`, `minutes_tagged`, `exposure`, VAEP stats |
+| `wyscout.team_match_vaep_stats` | `match_id, team_id` | `opponent_team_id, season_id, comp_id, gender, year, term`, `exposure`, VAEP stats |
+| `wyscout.player_term_vaep_stats` | `player_id, year, term` | VAEP stats plus `gender, matches_vaep, exposure_vaep, exposure_term, vaep_exposure_share` |
+| `wyscout.team_term_vaep_stats` | `team_id, year, term` | same |
+
+The stat tables join to `player_match_stats`, `team_match_stats`, `player_term_stats` and `team_term_stats` on
+their keys; the main stat tables are not changed. `store.write_stat_tables` rebuilds the four tables in full.
+
+**Stat columns.** Each stem has `total_<stem>` and `average_<stem>` (per 90).
 
 | Stem | Meaning |
 |---|---|
@@ -144,62 +99,55 @@ Each stem has `total_<stem>` and `average_<stem>` (per 90).
 | `vaep_non_goal` | everything except the goal itself (scored shots, own goals) |
 | `vaep_against`, `vaep_difference` | team only: opponent's `vaep`, and `vaep - vaep_against` |
 
-Groups don't add up to `vaep`: controls, bad touches, fouls and aerial / loose-ball duels count only in the total.
+- **Credit.** Aerial and loose-ball duels count on the team row only. In a linked ground duel the attacker keeps
+  the value and the defender is credited with the mirror (`-vaep`, group `defending`). Team rows count only the
+  team's own actions, so players do not add up to the team for these duels.
+- **Per 90.** Match rows divide by the row's exposure (tagged minutes / 90). Term rows divide by
+  `exposure_vaep`, the exposure of the matches that have VAEP values; `vaep_exposure_share` shows how much of the
+  term they cover.
 
-- **Credit.** Aerial and loose-ball duels count on the team row only. A linked ground duel is one action on the
-  attacker's event: the attacker keeps its value and the linked defender is also credited with the mirror
-  (`-vaep`; offensive = −defensive part, defensive = −offensive part; group `defending`). Team rows count only
-  the team's own actions, so players don't sum to the team for these duels. Matches the converter rejects
-  (converted goals don't match the final score) have no values.
-- **Per 90.** Match rows divide by the row's exposure (tagged minutes / 90, as `expected_outcome_stats`). Term
-  rows divide by `exposure_vaep`, the summed exposure of matches with VAEP values; `vaep_exposure_share` shows
-  how much of the term they cover.
-- **Exposure caveat.** `wyscout.player_term_stats.exposure` undercounts minutes: about 30% of player match rows
-  have empty `average_` inputs, so `wyscout.rollup.exposure` gives them 0. These tables fall back to tagged
-  minutes / 90 for those rows.
-- **Checks.** Every value in the `final_310` files is on a converted action, and every credited player and team
-  has its stat-table row. Team VAEP difference correlates 0.985 (men) and 0.987 (women) with match goal difference.
-- **Term rows** are one per `(id, year, term)`; `gender` is that of most of the id's matches (Wyscout has a few
-  women's players in a men's match row with no minutes).
+**VAEP by phase of play** (`phase_stats.py`). The same four tables get `total_` / `average_<stem>_in_<phase>`
+for `vaep`, `vaep_offensive`, `vaep_defensive` and `vaep_actions` in each of the 11 phases from
+`wyscout.event_phases` (teams also `per10_` per 10 minutes in the phase, `seconds_in_<phase>`, and
+`vaep_against` / `vaep_difference`), plus `vaep_phase_share`. An action is labelled from the actor's view: the
+phase if the actor's team has the ball, otherwise its defending mirror. `vaep_passing` and `vaep_dribbling` are
+also split over the 5 attacking phases and `vaep_defensive_duels` over the 5 defending phases.
 
-### VAEP by phase of play
-`phase_stats.py` adds wide columns to the same four stat tables, splitting the core stems by phase of play
-(`wyscout.event_phases`, see `phases_of_play/`). Each credited row of `wyscout.vaep_values` is labelled from the
-actor's view: the phase if the actor's team is in possession, otherwise its defending mirror. A duel-mirror
-credit uses the defender's own event, so it lands in the defender's mirror phase.
+## Results
 
-| Column | Scope | Meaning |
-|---|---|---|
-| `total_<stem>_in_<phase>` | both | stems `vaep`, `vaep_offensive`, `vaep_defensive`, `vaep_actions`; teams also `vaep_against`, `vaep_difference` |
-| `average_<stem>_in_<phase>` | both | per 90, the same exposure as the other `average_` columns |
-| `per10_<stem>_in_<phase>` | team | per 10 minutes of the team's time in that phase; NULL with no time |
-| `seconds_in_<phase>` | team | summed `wyscout.phases.duration_s` (in rows for the team in possession, mirror rows for the other team, as `phases_of_play/stats.py`) |
-| `vaep_phase_share` | both | phased `vaep_actions` / `vaep_actions` |
+**Held-out probability accuracy (Fall 2025 test season).** Lower Brier loss is better; Brier skill is the
+reduction versus the training-rate baseline.
 
-There are 11 phases: `set_play, direct, transition, finish, build_up, chaotic, defending_set_play, defending_direct,
-defending_transition, low_block, defending_build_up`. `chaotic` is its own mirror, so a team's chaotic columns
-cover both sides. Team `vaep_against_in_<phase>` is the opponent's VAEP in the same phases from this team's view,
-so a team's `total_vaep_in_build_up` equals the opponent's `total_vaep_against_in_defending_build_up` (checked
-exactly: largest difference 9e-16).
+| Group | Target | Matches | Action states | Model Brier | Baseline Brier | Brier skill |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Men | Scoring | 1,757 | 2,338,908 | 0.010783 | 0.012752 | 15.44% |
+| Men | Conceding | 1,757 | 2,338,908 | 0.004397 | 0.004611 | 4.65% |
+| Women | Scoring | 3,046 | 3,865,239 | 0.009873 | 0.011709 | 15.68% |
+| Women | Conceding | 3,046 | 3,865,239 | 0.004678 | 0.004855 | 3.65% |
 
-**Action groups by phase.** The same prefixes (`total_`, `average_`, teams also `per10_`) for three groups, each
-only in its own side's phases (`chaotic` left out):
+These include states where the current action is itself a goal. They measure probability forecasts, not
+whether VAEP ranks players well.
 
-| Stem | Phases | Actions |
-|---|---|---|
-| `vaep_passing`, `vaep_passing_actions` | set_play, direct, transition, finish, build_up | the passing types of `vaep_passing` |
-| `vaep_dribbling`, `vaep_dribbling_actions` | same 5 | carries, take-ons, offensive duels (the actor's own action rows) |
-| `vaep_defensive_duels`, `vaep_defensive_duels_actions` | defending_set_play, defending_direct, defending_transition, low_block, defending_build_up | `defensive_duel` actions plus the duel-mirror credits |
+**Coverage.** In MotherDuck (Fall 2021-2026): 26,333 matches with values (9,981 men's, 16,352 women's) and
+35,758,209 valued actions. Every value in the event files lands on a converted action, and every credited
+player and team has its stat-table row. Team VAEP difference correlates 0.985 (men) and 0.987 (women) with match
+goal difference.
 
-Team rows count the duel-mirror credits here too (the only team columns that do), so player and team group
-totals agree. Fall 2021+: the five offensive phases hold 99.9% of `vaep_passing` and 92% of `vaep_dribbling`
-(the rest is chaotic or unphased); defensive duels sum to -3,683 over 2.69M credits (low block -2,237, defending
-build-up +746).
+**Where VAEP is earned** (team rows, Fall 2021+): finish 35%, transition 31%, set play 24%, build-up 11%,
+direct 9%; chaotic, low block and defending build-up are slightly negative. About 1.4% of actions have no team
+in possession and get no phase.
 
-- **Coverage.** About 1.4% of actions have no team in possession (no-team rows of `event_phases`) and go to no
-  phase, so phases sum to 98.5–98.8% of `vaep_actions` in every season. Duel-mirror credits are phased a little
-  less often (about 95%).
-- **Where VAEP is earned** (team rows, Fall 2021+): finish 35%, transition 31%, set play 24%, build-up 11%,
-  direct 9%. Chaotic, low block and defending build-up are slightly negative.
-- **Checks.** The credits read from `wyscout.vaep_values` sum to the published `total_vaep` (players 81,992.166,
-  teams 95,955.165).
+## Files
+
+| File | Role |
+|---|---|
+| `extract.py` | Snapshot event columns, file hashes, reading a snapshot one match at a time |
+| `preprocess.py`, `convert.py` | Event checks and the Wyscout event -> action conversion |
+| `features.py` | Action histories, features and labels |
+| `train.py` | Snapshot download, training, evaluation, event values |
+| `value_actions.py` | Offensive / defensive values from the probabilities |
+| `values.py` | Values attached to their converted actions |
+| `player_team_stats.py`, `match_tables.py`, `term_tables.py`, `phase_stats.py` | Player / team VAEP stats |
+| `store.py` | MotherDuck writes |
+| `make_notebooks.py`, `plot_actions.py` | The two notebooks and their pitch drawings |
+| `sql/` | How the 40 pilot matches were selected |

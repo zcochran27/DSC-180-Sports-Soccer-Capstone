@@ -10,7 +10,7 @@ MotherDuck is only READ (stat rows + exposure inputs).
 
     from low_minute_player_analysis import common
     con = common.connect()
-    match_tables.build(con)      -> vaep/outputs/oof/stats/{player,team}_match_vaep.parquet
+    match_tables.build(con)      -> vaep/outputs/stats/{player,team}_match_vaep.parquet
 """
 import json
 
@@ -18,9 +18,9 @@ import pandas as pd
 
 from chance_origins.match_stats import row_exposure
 from chance_origins.store import stat_rows
-from vaep import oof_scoring, player_team_stats
+from vaep import player_team_stats, values
 
-def out_dir(source=oof_scoring):
+def out_dir(source=values):
     return source.DATA / "stats"
 
 SCOPES = {"player": {"key": "player_id", "stems": player_team_stats.PLAYER_STEMS},
@@ -31,17 +31,16 @@ def stat_columns(scope):
     return [f"{p}{s}" for s in SCOPES[scope]["stems"] for p in ("total_", "average_")]
 
 
-def raw_identities(season, source=oof_scoring):
+def raw_identities(season, source=values):
     """match_id, event_id, team_id, player_id of the season's source export (for the duel mirror)."""
     cols = ["match_id", "event_id", "team_id", "player_id"]
     return pd.read_parquet(source.raw_events_file(season), columns=cols)
 
 
-def season_totals(season, source=oof_scoring):
+def season_totals(season, source=values):
     """(player totals, team totals) for one season, keys as strings.
 
-    source: the module whose action values are used: oof_scoring (our out-of-fold run) or final_values
-    (Aarav's final_310 values)."""
+    source: the module whose action values are used (vaep.values)."""
     values = source.load_values([season])
     games = source.season_games(season)
     player = player_team_stats.player_match_totals(values, raw_identities(season, source))
@@ -67,7 +66,7 @@ def complete(rows, totals, scope):
     return out[key + ["exposure"] + stat_columns(scope)], missing
 
 
-def build(con, seasons=None, batch_size=1000, source=oof_scoring):
+def build(con, seasons=None, batch_size=1000, source=values):
     """Build and save the player / team match tables for the valued seasons. Returns a summary dict."""
     out = out_dir(source)
     out.mkdir(parents=True, exist_ok=True)
@@ -97,5 +96,5 @@ def build(con, seasons=None, batch_size=1000, source=oof_scoring):
     return summary
 
 
-def load(scope, source=oof_scoring):
+def load(scope, source=values):
     return pd.read_parquet(out_dir(source) / f"{scope}_match_vaep.parquet")
