@@ -1,16 +1,16 @@
-"""Save the final cluster of every qualifying event to MotherDuck (wyscout_dev.wyscout).
+"""Save the cluster of every qualifying event to MotherDuck (schema wyscout).
 
 Two tables (replaced on every run):
     wyscout.event_clusters       event_id, event_type, cluster_id        one row per qualifying event
     wyscout.cluster_definitions  cluster_id, event_type, position_group, cluster_number, pass_zone, pass_shape
 
-Where the clusters come from (final_clusters.ipynb):
+Where the clusters come from (notebooks/clusters.ipynb):
     shot, aerial_duel                shared K-means (women + men) at the chosen K       cluster_number = cluster
     pass                             shared zones x 3 shapes                            cluster_number = zone*3 + shape
     defensive_duel, offensive_duel   saved duel zones (zone_meta.json), per position group, side-handled
-Side handling when assigning (side_handling.LABEL_SIDE, default 'all_sided', user choice 2026-11-20): every
-right-sided position is mirrored before it gets its cluster - outside backs / wingers (RB, RWB, RB5, RW, RWF) and
-central ones (RCB, RCB3, RCMF, RCMF3, RDMF, RAMF). The models are fit exactly as before.
+Side handling when assigning (side_handling.label_side): every right-sided position is mirrored before it gets
+its cluster - outside backs / wingers (RB, RWB, RB5, RW, RWF) and central ones (RCB, RCB3, RCMF, RCMF3, RDMF,
+RAMF). The fitted models are not changed by this.
 Qualifying event = the clustering rules: 2021-2025 Fall regular season, tournaments removed, known non-GK
 position; passes open play with a valid end; duels = ground duels by ground_duel_duel_type. Mirrored copies used
 for fitting are never written.
@@ -21,8 +21,7 @@ chosen K and the fitted models (fixed seeds), so rerun the export after changing
     event_clusters = export_clusters.build_tables(point_fits, pass_fits, definitions)
     export_clusters.write_to_database(con, event_clusters, definitions)
 
-Later seasons (user, 2026-12-03): 2026 events get clusters from the SAME models (fit on 2021-2025, no refit)
-and are appended to wyscout.event_clusters, so the archetypes can label 2026 player-seasons.
+Later seasons: 2026 events get clusters from the SAME models (fit on 2021-2025, no refit) and are appended to wyscout.event_clusters, so the archetypes can label 2026 player-seasons.
     check = export_clusters.compare_with_database(con, event_clusters)      # 2021-2025 relabel = live table?
     new = export_clusters.build_tables(point_fits, pass_fits, definitions, years=(2026, 2026))
     export_clusters.append_to_database(con, new, year=2026)

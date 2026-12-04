@@ -1,13 +1,13 @@
 """Label our duels with the saved duel zones (zone_meta.json) and plot them. No fitting.
 
-The zones are the 16 frozen polygons in zone_meta.json, read by reading_zone_meta.py (user choice 2026-11-20:
-saved zones only, the refit was dropped). duel_zones.py is kept as the record of how they were built.
+The zones are the 16 frozen polygons in zone_meta.json, read by reading_zone_meta.py. duel_zones.py is kept as
+the record of how they were built.
 Every gender and position group is described with the same zones. Offensive duels are flipped into the
 defender's frame, (x, y) -> (120 - x, 80 - y), so one map covers both duel types.
 
-Side handling (shares per position group only): right-sided outside backs and wingers (RB, RWB, RB5, RW, RWF) and,
-with side_handling.LABEL_SIDE = 'all_sided' (default), right-sided central positions are mirrored left-right, the same mirror_role rule as the other event clusterings, so their duels are counted as if
-they played on the left. Every duel keeps its unmirrored zone too ("zone"), which the zone descriptions use.
+Side handling (shares per position group only): right-sided outside backs and wingers (RB, RWB, RB5, RW, RWF) and
+right-sided central positions are mirrored left-right, the same rule as the other event clusterings, so their
+duels are counted as if they played on the left. Every duel keeps its unmirrored zone too ("zone"), which the zone descriptions use.
 
     duels = duel_runs.label_duels("female")                # columns zone and zone_side
     duel_runs.plot_zone_map(duel_runs.saved_zones()["Z"], "saved zones")
@@ -38,20 +38,18 @@ def saved_zones():
     return reading_zone_meta.load_frozen_zones()
 
 
-def label_duels(gender, label_side=None, years=None):
+def label_duels(gender, years=None):
     """All duels of one gender in the defender's frame (def_x, def_y) with their saved zone:
         zone       where the duel happened (no mirroring)
-        zone_side  after side handling: right-sided outside backs / wingers mirrored (mirrored = True), and
-                   with label_side 'all_sided' (side_handling.LABEL_SIDE, default) also right-sided central
-                   positions (RCB, RCB3, RCMF, RCMF3, RDMF, RAMF); every other duel the same as zone
+        zone_side  after side handling: right-sided outside backs / wingers and right-sided central positions
+                   (RCB, RCB3, RCMF, RCMF3, RDMF, RAMF) mirrored (mirrored = True); every other duel the same as zone
     Mirroring the player's own y (y -> 80 - y) is the same as def_y -> 80 - def_y for both duel types.
     years: None = event_data.YEARS (2021-2025); e.g. (2026, 2026) labels other seasons with the same zones."""
     loaded = duel_data.load_duels(gender) if years is None else duel_data.load_duels(gender, years=years)
     duels = duel_zones.flip_to_defender_frame(loaded)
     pos = duels["position"].astype(str)
     duels["mirrored"] = duels["group"].isin(side_handling.FLANK_GROUPS) & pos.isin(side_handling.RIGHT_SIDE)
-    if (label_side or side_handling.LABEL_SIDE) == "all_sided":
-        duels["mirrored"] |= side_handling.central_right(duels)
+    duels["mirrored"] |= side_handling.central_right(duels)
     side_y = np.where(duels["mirrored"], PY - duels["def_y"], duels["def_y"])
     zones = saved_zones()
     duels["zone"] = reading_zone_meta.classify_frozen(zones, duels["def_x"], duels["def_y"])

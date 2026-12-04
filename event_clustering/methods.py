@@ -1,4 +1,4 @@
-"""The clustering method: K-means only (GMM and HDBSCAN were tried and dropped, user choice 2026-11-19).
+"""The clustering method: K-means only (GMM and HDBSCAN were tried and dropped).
 
     model = methods.fit_kmeans(X, k=8)            labels = methods.predict(model, X)
     model = methods.fit("kmeans", X, k=8)         # same thing; `method` is kept so result files stay named kmeans

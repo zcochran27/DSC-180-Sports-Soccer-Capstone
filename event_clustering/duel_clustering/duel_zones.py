@@ -1,8 +1,8 @@
 """Outcome-aware, left/right-symmetric duel zones.
 
-Standalone port of the "multiclass LGBM + folded-y KMeans + L/R split" pipeline from
-UCSD-Soccer-Analytics-Team/notebooks/clusteringSymm_Model.ipynb (cells 14-17, 29).
-No dependency on that repo.
+Standalone port of the team's earlier "multiclass LGBM + folded-y KMeans + L/R split" duel-zone notebook.
+This module is the record of how the 16 saved zones (zone_meta.json) were built; the zones themselves are not
+refit (duel_runs.py reads the saved ones).
 
 The idea
 --------
@@ -18,7 +18,7 @@ tend to turn out. Instead:
    not from fixing labels afterwards.
 3. L/R split. Clusters whose folded centroid sits out wide (|y - 40| >= 15) are split into
    a top zone and a bottom zone. Centerline clusters stay as one zone.
-   Final count = 2 * n_wing + n_center (K=10 gave 16 zones).
+   Zone count = 2 * n_wing + n_center (K=10 gave 16 zones).
 4. Offensive duels. Offensive duels are flipped into the defender's frame,
    (x, y) -> (120 - x, 80 - y), so one zone map covers both duel types.
 5. (Optional) Freeze. Rasterise the zones, smooth them, remove small specks and keep the
@@ -27,7 +27,7 @@ tend to turn out. Instead:
 
 Coordinates: 0-120 x 0-80 (StatsBomb scale), own goal at x=0.
 
-Two fixes over the notebook version (both small):
+Two fixes over the original notebook (both small):
   * Probabilities are symmetrised at predict time (the average of (x, y) and (x, 80 - y)).
     Training on mirrored rows makes LGBM only approximately symmetric, so without this a
     new point and its mirror could fall in different zones. The notebook's

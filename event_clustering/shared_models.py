@@ -1,4 +1,4 @@
-"""One model for women AND men together, per position group (user choice 2026-11-20).
+"""One model for women AND men together, per position group.
 
 Shots and aerial duels: K-means at the hand-chosen K (runs.CHOSEN_K), one model per position group x event type.
 Passes: the nested zones x 3 shapes method (pass_zones.py), one model per position group (zone K = 4 or 5 picked

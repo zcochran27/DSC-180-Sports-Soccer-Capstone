@@ -59,7 +59,7 @@ COUNTS_SQL = f"""
 
 # Where each cluster's events are on average (per gender), for the pitch plots. Every right-sided position
 # (outside backs / wingers and RCB, RCMF, RDMF, RAMF, ...) is mirrored (y -> 100 - y), the same side handling the
-# events got when they were assigned to clusters (side_handling.LABEL_SIDE = 'all_sided').
+# events got when they were assigned to clusters (side_handling.label_side).
 _RIGHT = ", ".join(f"'{p}'" for p in sorted(RIGHT_SIDED))
 LOCATIONS_SQL = f"""
     WITH ev AS (

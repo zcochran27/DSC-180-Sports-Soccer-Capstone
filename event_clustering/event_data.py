@@ -1,6 +1,6 @@
 """Load the events we cluster: shots, defensive / offensive / aerial duels and open-play passes.
 
-Rules (agreed with the user):
+Rules:
   - seasons 2021-2025, Fall regular season, tournament matches removed (match_filter.py)
   - men and women loaded separately
   - the position is the RAW label Wyscout puts on each event (events.player_position, e.g. LB, RCMF, SS);
