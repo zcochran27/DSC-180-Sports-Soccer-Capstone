@@ -92,7 +92,7 @@ svg.map { display: block; width: 100%; min-width: 1060px; height: auto; color: v
     <aside class="panel" id="panel" aria-live="polite"></aside>
   </div>
   <div class="notes">
-    <p>Row counts are DuckDB's estimates as of __DATE__. Regenerate with <code>schema_docs.build.build(con)</code>. A green dot marks a table written by a repo module (named when you click it); untagged tables come from the Wyscout loader or earlier pipelines.</p>
+    <p>Row counts are DuckDB's estimates as of __DATE__. Regenerate with <code>schema_docs.build.build(con)</code>. A green dot marks a table written by a repo module (named when you click it); untagged tables come from the Wyscout loader (<code>wyscout/</code>).</p>
     <p>Joins are inferred: <code>match_id</code> → matches, any <code>*team_id</code> → teams, player-like ids → players, <code>(match_id, event_id)</code> → events, and so on. Event-level tables also join on <code>match_id</code>, which is listed with the event link.</p>
   </div>
 </div>

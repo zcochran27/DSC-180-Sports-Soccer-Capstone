@@ -1,4 +1,4 @@
-"""Build the schema docs for MotherDuck wyscout_dev.wyscout from the live database.
+"""Build the schema docs for the MotherDuck database (MOTHERDUCK_DB, schema wyscout) from the live database.
 
 Writes
   docs/schema_map.html   interactive map (open in a browser): tables by layer, inferred joins, keys, all columns
@@ -14,9 +14,10 @@ From a notebook:
 """
 import datetime
 import json
+import os
 from pathlib import Path
 
-DATABASE, SCHEMA = "wyscout_dev", "wyscout"
+DATABASE, SCHEMA = os.getenv("MOTHERDUCK_DB", "wyscout_dev"), "wyscout"
 TEMPLATE = Path(__file__).with_name("schema_map_template.html")
 OUT_DIR = Path(__file__).resolve().parent.parent / "docs"
 
@@ -33,10 +34,11 @@ LAYERS = [
                      "team_term_stats", "player_term_stats", "team_match_phase_stats", "team_match_phase_transitions",
                      "player_match_phase_stats", "team_season_phase_stats", "player_season_phase_stats",
                      "team_match_vaep_stats", "player_match_vaep_stats", "team_term_vaep_stats",
-                     "player_term_vaep_stats", "stat_formulas", "ingest_log"]],
+                     "player_term_vaep_stats", "player_match_adjusted_stats", "player_term_gold_stats",
+                     "stat_formulas", "ingest_log"]],
 ]
 
-# repo module that writes the table (others come from the Wyscout loader or earlier pipelines)
+# repo folder that writes the table; the rest come from the Wyscout loader (DEFAULT_SOURCE)
 SOURCES = {
     "phases": "phases_of_play", "event_phases": "phases_of_play", "team_match_phase_stats": "phases_of_play",
     "team_match_phase_transitions": "phases_of_play", "player_match_phase_stats": "phases_of_play",
@@ -46,7 +48,9 @@ SOURCES = {
     "duel_outcome_probs": "duel_outcome_prediction", "pass_completion_probs": "pass_completion_prediction",
     "vaep_values": "vaep", "team_match_vaep_stats": "vaep", "player_match_vaep_stats": "vaep",
     "team_term_vaep_stats": "vaep", "player_term_vaep_stats": "vaep",
+    "player_match_adjusted_stats": "gold_stats", "player_term_gold_stats": "gold_stats",
 }
+DEFAULT_SOURCE = "wyscout"
 
 TEAM_COLS = {"team_id", "home_team_id", "away_team_id", "winner_team_id", "opponent_team_id", "team_in_possession_id",
              "team_out_id", "next_phase_team_id", "current_team_id", "parent_team_id", "origin_team_id"}
@@ -73,6 +77,8 @@ DIAGRAMS = [
     ("Other stats", ["matches", "seasons", "competitions", "teams", "players", "team_match_stats",
                      "player_match_stats", "team_season_stats", "player_season_stats", "team_term_stats",
                      "player_term_stats"]),
+    ("Recruiting tables", ["matches", "seasons", "teams", "players", "player_match_stats",
+                           "player_match_adjusted_stats", "player_term_gold_stats"]),
 ]
 
 TABLES_SQL = """
@@ -206,7 +212,7 @@ def write_markdown(tables, edges, out_dir=OUT_DIR, today=None):
             info = tables[t]
             pk = ", ".join(info["pk"]) or "none"
             md.append(f"| {layer_of[t]} | `{t}` | {info['rows']:,} | {len(info['cols'])} | `{pk}` | "
-                      f"{SOURCES.get(t, '')} |")
+                      f"{SOURCES.get(t, DEFAULT_SOURCE)} |")
     path = Path(out_dir) / "SCHEMA.md"
     path.write_text("\n".join(md) + "\n", encoding="utf-8")
     return path

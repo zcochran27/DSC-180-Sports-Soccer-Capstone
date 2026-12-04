@@ -1,6 +1,6 @@
 # Database schema: `wyscout_dev.wyscout`
 
-Generated 03 Dec 2026 from the live database by `schema_docs/build.py`. For the interactive version (every table, every column, click to see joins) open [`schema_map.html`](schema_map.html) in a browser after cloning.
+Generated 04 Dec 2026 from the live database by `schema_docs/build.py`. For the interactive version (every table, every column, click to see joins) open [`schema_map.html`](schema_map.html) in a browser after cloning.
 
 The database declares no foreign keys, so the links below are inferred from shared id columns: `match_id` -> matches, any `*team_id` -> teams, player-like ids -> players, `(match_id, event_id)` -> events, and so on. Diagrams show key columns only.
 
@@ -463,46 +463,101 @@ erDiagram
     }
 ```
 
+## Recruiting tables
+
+```mermaid
+erDiagram
+    seasons ||--o{ matches : "season_id"
+    teams ||--o{ matches : "home_team_id, away_team_id, winner_team_id"
+    matches ||--o{ player_match_adjusted_stats : "match_id"
+    players ||--o{ player_match_adjusted_stats : "player_id"
+    teams ||--o{ player_match_adjusted_stats : "team_id"
+    matches ||--o{ player_match_stats : "match_id"
+    players ||--o{ player_match_stats : "player_id"
+    teams ||--o{ player_match_stats : "team_id"
+    seasons ||--o{ player_match_stats : "season_id"
+    players ||--o{ player_term_gold_stats : "player_id"
+    teams ||--o{ player_term_gold_stats : "team_id"
+    matches {
+        int64 match_id PK
+        int64 season_id FK
+        int64 home_team_id FK
+        int64 away_team_id FK
+        int64 winner_team_id FK
+        etc plus_13_more_columns
+    }
+    seasons {
+        int64 season_id PK
+        etc plus_6_more_columns
+    }
+    teams {
+        int64 team_id PK
+        etc plus_10_more_columns
+    }
+    players {
+        int64 player_id PK
+        etc plus_17_more_columns
+    }
+    player_match_stats {
+        int64 match_id PK
+        int64 player_id PK
+        int64 team_id FK
+        int64 season_id FK
+        etc plus_392_more_columns
+    }
+    player_match_adjusted_stats {
+        int64 match_id FK
+        int64 player_id FK
+        int64 team_id FK
+        etc plus_185_more_columns
+    }
+    player_term_gold_stats {
+        int64 player_id FK
+        int64 team_id FK
+        etc plus_438_more_columns
+    }
+```
+
 ## All tables
 
 | Layer | Table | Rows (est.) | Columns | Primary key | Written by |
 |---|---|---:|---:|---|---|
-| Reference | `competitions` | 60 | 9 | `comp_id` |  |
-| Reference | `seasons` | 480 | 7 | `season_id` |  |
-| Reference | `season_terms` | 480 | 7 | `season_id` |  |
-| Reference | `rounds` | 0 | 8 | `round_id` |  |
-| Reference | `areas` | 263 | 4 | `area_id` |  |
-| Reference | `teams` | 1,171 | 11 | `team_id` |  |
-| Reference | `players` | 51,180 | 18 | `player_id` |  |
-| Reference | `coaches` | 0 | 10 | `coach_id` |  |
-| Reference | `referees` | 6,583 | 9 | `referee_id` |  |
-| Reference | `dim_event_types` | 21 | 2 | `type_id` |  |
-| Reference | `dim_event_tags` | 65 | 4 | `tag` |  |
-| Matches | `matches` | 35,021 | 18 | `match_id` |  |
-| Matches | `match_lineups` | 1,066,821 | 9 | `match_id, player_id` |  |
-| Matches | `match_formations` | 505,565 | 6 | `match_id, team_id, period, start_sec` |  |
-| Matches | `match_coaches` | 59,629 | 3 | `match_id, team_id` |  |
-| Matches | `match_referees` | 90,714 | 3 | `match_id, referee_id, role` |  |
-| Matches | `team_seasons` | 10,066 | 3 | `team_id, season_id` |  |
-| Matches | `player_seasons` | 87,433 | 4 | `player_id, season_id, team_id` |  |
-| Events | `events` | 52,311,249 | 71 | `match_id, event_id` |  |
-| Events | `event_tags` | 115,579,977 | 3 | `match_id, event_id, tag` |  |
-| Events | `possessions` | 7,936,554 | 21 | `match_id, possession_id` |  |
+| Reference | `competitions` | 60 | 9 | `comp_id` | wyscout |
+| Reference | `seasons` | 480 | 7 | `season_id` | wyscout |
+| Reference | `season_terms` | 480 | 7 | `season_id` | wyscout |
+| Reference | `rounds` | 0 | 8 | `round_id` | wyscout |
+| Reference | `areas` | 263 | 4 | `area_id` | wyscout |
+| Reference | `teams` | 1,171 | 11 | `team_id` | wyscout |
+| Reference | `players` | 51,180 | 18 | `player_id` | wyscout |
+| Reference | `coaches` | 0 | 10 | `coach_id` | wyscout |
+| Reference | `referees` | 6,583 | 9 | `referee_id` | wyscout |
+| Reference | `dim_event_types` | 21 | 2 | `type_id` | wyscout |
+| Reference | `dim_event_tags` | 65 | 4 | `tag` | wyscout |
+| Matches | `matches` | 35,021 | 18 | `match_id` | wyscout |
+| Matches | `match_lineups` | 1,066,821 | 9 | `match_id, player_id` | wyscout |
+| Matches | `match_formations` | 505,565 | 6 | `match_id, team_id, period, start_sec` | wyscout |
+| Matches | `match_coaches` | 59,629 | 3 | `match_id, team_id` | wyscout |
+| Matches | `match_referees` | 90,714 | 3 | `match_id, referee_id, role` | wyscout |
+| Matches | `team_seasons` | 10,066 | 3 | `team_id, season_id` | wyscout |
+| Matches | `player_seasons` | 87,433 | 4 | `player_id, season_id, team_id` | wyscout |
+| Events | `events` | 52,311,249 | 71 | `match_id, event_id` | wyscout |
+| Events | `event_tags` | 115,579,977 | 3 | `match_id, event_id, tag` | wyscout |
+| Events | `possessions` | 7,936,554 | 21 | `match_id, possession_id` | wyscout |
 | Derived | `event_phases` | 49,359,084 | 12 | `match_id, event_id` | phases_of_play |
 | Derived | `phases` | 13,049,066 | 26 | `match_id, phase_id` | phases_of_play |
 | Derived | `chances` | 674,464 | 30 | `match_id, shot_event_id` | chance_origins |
 | Derived | `chance_events` | 6,113,381 | 26 | `match_id, shot_event_id, event_id` | chance_origins |
-| Derived | `event_clusters` | 21,688,229 | 3 | `none` | event_clustering |
+| Derived | `event_clusters` | 25,813,849 | 3 | `none` | event_clustering |
 | Derived | `cluster_definitions` | 309 | 6 | `none` | event_clustering |
 | Derived | `duel_outcome_probs` | 8,744,101 | 10 | `none` | duel_outcome_prediction |
 | Derived | `pass_completion_probs` | 20,039,596 | 7 | `none` | pass_completion_prediction |
 | Derived | `vaep_values` | 42,702,620 | 23 | `match_id, event_id` | vaep |
-| Stats & ops | `team_match_stats` | 59,972 | 435 | `match_id, team_id` |  |
-| Stats & ops | `player_match_stats` | 1,063,403 | 396 | `match_id, player_id` |  |
-| Stats & ops | `team_season_stats` | 10,056 | 226 | `team_id, comp_id, season_id` |  |
-| Stats & ops | `player_season_stats` | 64,954 | 258 | `player_id, comp_id, season_id` |  |
-| Stats & ops | `team_term_stats` | 32,274 | 524 | `team_id, year, term` |  |
-| Stats & ops | `player_term_stats` | 323,310 | 459 | `player_id, year, term` |  |
+| Stats & ops | `team_match_stats` | 59,972 | 435 | `match_id, team_id` | wyscout |
+| Stats & ops | `player_match_stats` | 1,063,403 | 396 | `match_id, player_id` | wyscout |
+| Stats & ops | `team_season_stats` | 10,056 | 226 | `team_id, comp_id, season_id` | wyscout |
+| Stats & ops | `player_season_stats` | 64,954 | 258 | `player_id, comp_id, season_id` | wyscout |
+| Stats & ops | `team_term_stats` | 32,274 | 524 | `team_id, year, term` | wyscout |
+| Stats & ops | `player_term_stats` | 323,310 | 459 | `player_id, year, term` | wyscout |
 | Stats & ops | `team_match_phase_stats` | 719,218 | 45 | `none` | phases_of_play |
 | Stats & ops | `team_match_phase_transitions` | 2,750,846 | 6 | `none` | phases_of_play |
 | Stats & ops | `player_match_phase_stats` | 8,100,666 | 33 | `none` | phases_of_play |
@@ -512,7 +567,7 @@ erDiagram
 | Stats & ops | `player_match_vaep_stats` | 941,139 | 179 | `none` | vaep |
 | Stats & ops | `team_term_vaep_stats` | 3,743 | 332 | `none` | vaep |
 | Stats & ops | `player_term_vaep_stats` | 92,267 | 177 | `none` | vaep |
-| Stats & ops | `stat_formulas` | 809 | 11 | `scope, stat_col` |  |
-| Stats & ops | `ingest_log` | 262,018 | 6 | `entity, key` |  |
-| Stats & ops | `player_match_adjusted_stats` | 984,174 | 188 | `none` |  |
-| Stats & ops | `player_term_gold_stats` | 66,668 | 440 | `none` |  |
+| Stats & ops | `player_match_adjusted_stats` | 984,174 | 188 | `none` | gold_stats |
+| Stats & ops | `player_term_gold_stats` | 66,668 | 440 | `none` | gold_stats |
+| Stats & ops | `stat_formulas` | 809 | 11 | `scope, stat_col` | wyscout |
+| Stats & ops | `ingest_log` | 262,018 | 6 | `entity, key` | wyscout |
