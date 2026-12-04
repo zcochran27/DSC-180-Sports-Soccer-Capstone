@@ -55,11 +55,14 @@ def test_end_to_end_base_stats_adjusted_table_and_combined_stats(tmp_path):
     frame["successful_passes"] = rng.binomial(frame.passes.astype(int), 0.8).astype(float)
     frame["pressing_duels_won"] = 0.0
     base = ["passes", "successful_passes", "pressing_duels_won"]
-    ws.run_all(frame, "female", stats=base, output_root=tmp_path, n_boot=20)
-    root = tmp_path / "female"
+    count_root, table_path = tmp_path / "count", tmp_path / "adjusted.parquet"
+    ws.run_count_models(frame, "female", stats=base, output_root=count_root, n_boot=20)
+    ws.run_accuracy_models(frame, "female", stats=base, count_root=count_root, accuracy_root=tmp_path / "accuracy",
+                           n_boot=20, output_path=table_path)
+    root = count_root / "female"
     skipped = json.loads((root / "pressing_duels_won" / "report.json").read_text())
     assert skipped["status"].startswith("not adjusted")
-    adjusted = pd.read_parquet(root / "adjusted_player_match.parquet")
+    adjusted = pd.read_parquet(table_path)
     assert len(adjusted) == len(frame) and adjusted.in_cohort.any()
     np.testing.assert_allclose(adjusted.failed_passes_adj, adjusted.passes_adj - adjusted.successful_passes_adj,
                                rtol=1e-5, atol=1e-4)
@@ -68,9 +71,12 @@ def test_end_to_end_base_stats_adjusted_table_and_combined_stats(tmp_path):
     assert adjusted.failed_passes_adj.ge(0).all()
     np.testing.assert_allclose(adjusted.pressing_duels_won_adj, adjusted.pressing_duels_won)
     assert (root / "failed_passes" / "report.json").exists()
-    heldout, consistency, status = ws.summarize("female", tmp_path)
+    heldout, consistency, status = ws.summarize("female", count_root)
     assert status.loc["failed_passes", "kind"] == "combined"
     assert {"passes", "failed_passes"} <= set(heldout.index)
+    checks, by_possession = ws.compare_fixed_possession(frame, "female", stats=["passes"], adjusted=adjusted)
+    assert set(checks.method) == {"raw", "fixed_50_50", "adjusted"}
+    assert set(by_possession.method) == {"raw", "fixed_50_50", "adjusted"} and by_possession.per90.gt(0).all()
 
 
 def test_cohort_min_minutes_drops_short_games_and_counts_only_long_games():
@@ -80,5 +86,6 @@ def test_cohort_min_minutes_drops_short_games_and_counts_only_long_games():
     assert cohort.minutes.ge(45).all()
     long_games = table[table.minutes >= 45].groupby(["player_id", "year"]).match_id.nunique()
     assert cohort.groupby(["player_id", "year"]).ngroups == int((long_games >= 7).sum())
-    # the default keeps every (15+ minute) row of qualifying player-seasons, as before
-    assert len(ws.build_cohort(table, min_games=7, years=(2022, 2023))) >= len(cohort)
+    # 45 minutes is the default; a lower threshold keeps at least as many rows
+    assert len(ws.build_cohort(table, min_games=7, years=(2022, 2023))) == len(cohort)
+    assert len(ws.build_cohort(table, min_games=7, years=(2022, 2023), min_minutes=15)) >= len(cohort)

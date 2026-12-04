@@ -82,7 +82,7 @@ def test_group_without_failures_gets_no_model(panel):
     assert all(g.reason == "no_successes_or_no_failures" for g in model.groups.values())
 
 
-def test_v4_end_to_end_parts_never_exceed_wholes_and_v3_totals_are_kept(tmp_path):
+def test_end_to_end_parts_never_exceed_wholes_and_wholes_keep_their_count_model(tmp_path):
     frame, _ = simulate_history(n_players=48, matches_per_season=10, years=(2022, 2023), seed=8,
                                 schedule="rotating")
     frame = _with_passes(frame, seed=1)
@@ -93,58 +93,45 @@ def test_v4_end_to_end_parts_never_exceed_wholes_and_v3_totals_are_kept(tmp_path
     broken = frame.index[frame.shots_on_target.eq(0)][:3]
     frame.loc[broken, "goals"] = 1.0                    # raw goals > shots on target
     stats = ["passes", "successful_passes", "shots", "shots_on_target", "goals"]
-    v3_root, v4_root = tmp_path / "v3", tmp_path / "v4"
-    ws.run_all(frame, "female", stats=stats, output_root=v3_root, n_boot=20)
-    ws.run_all_v4(frame, "female", stats=stats, v3_root=v3_root, output_root=v4_root, n_boot=20)
-    v3 = pd.read_parquet(v3_root / "female" / "adjusted_player_match.parquet")
-    v4 = pd.read_parquet(v4_root / "female" / "adjusted_player_match.parquet")
-    # totals identical to v3
+    count_root, accuracy_root, table_path = tmp_path / "count", tmp_path / "accuracy", tmp_path / "adjusted.parquet"
+    ws.run_count_models(frame, "female", stats=stats, output_root=count_root, n_boot=20)
+    ws.run_accuracy_models(frame, "female", stats=stats, count_root=count_root, accuracy_root=accuracy_root,
+                           n_boot=20, output_path=table_path)
+    adjusted = pd.read_parquet(table_path)
+    # wholes come straight from their count model
+    rows = frame[frame.year.between(*ws.YEARS)]
     for whole in ["passes", "shots"]:
-        np.testing.assert_allclose(v4[f"{whole}_adj"], v3[f"{whole}_adj"])
-    ok = v4.goals_adj.notna()
-    assert v4.loc[broken, "goals_adj"].isna().all() and ok.sum() == len(v4) - len(broken)
-    assert (v4.successful_passes_adj <= v4.passes_adj + 1e-9).all()
-    assert (v4.shots_on_target_adj <= v4.shots_adj + 1e-9).all()
-    assert (v4.goals_adj[ok] <= v4.shots_on_target_adj[ok] + 1e-9).all()
-    assert v4.successful_passes_acc_adj.dropna().between(0, 1).all()
-    assert v4.failed_passes_adj.ge(0).all()
-    np.testing.assert_allclose(v4.failed_passes_adj, v4.passes_adj * (1 - v4.successful_passes_acc_adj.fillna(0)),
+        expected = prm.adjust(rows, whole, prm.load_fit(count_root / "female" / whole / "poisson_rate_model.json"))
+        np.testing.assert_allclose(adjusted[f"{whole}_adj"], expected.where(rows[whole].notna()).fillna(rows[whole]))
+    ok = adjusted.goals_adj.notna()
+    assert adjusted.loc[broken, "goals_adj"].isna().all() and ok.sum() == len(adjusted) - len(broken)
+    assert (adjusted.successful_passes_adj <= adjusted.passes_adj + 1e-9).all()
+    assert (adjusted.shots_on_target_adj <= adjusted.shots_adj + 1e-9).all()
+    assert (adjusted.goals_adj[ok] <= adjusted.shots_on_target_adj[ok] + 1e-9).all()
+    assert adjusted.successful_passes_acc_adj.dropna().between(0, 1).all()
+    assert adjusted.failed_passes_adj.ge(0).all()
+    np.testing.assert_allclose(adjusted.failed_passes_adj,
+                               adjusted.passes_adj * (1 - adjusted.successful_passes_acc_adj.fillna(0)),
                                rtol=1e-6, atol=1e-6)
-    report = json.loads((v4_root / "female" / "successful_passes" / "report.json").read_text())
+    assert adjusted.loc[adjusted.in_cohort, "minutes"].ge(ws.MIN_MINUTES).all()
+    cohort = json.loads((accuracy_root / "female" / "cohort.json").read_text())
+    assert cohort["min_minutes"] == 45
+    report = json.loads((accuracy_root / "female" / "successful_passes" / "report.json").read_text())
     assert report["evaluated"] and report["status"] == "adjusted"
-    tables = ws.summarize_v4("female", v4_root)
+    assert report["chosen_config"]["factor_bounds"][1] == float("inf")          # odds ratio not clipped
+    tables = ws.summarize_accuracy("female", accuracy_root)
     assert {"successful_passes", "shots_on_target", "goals"} <= set(tables["status"].index)
-    assert set(tables["accuracy_checks"].method) == {"raw", "v3", "v4"}
-    assert "gain_vs_v3_pct" in tables["accuracy_heldout"]
+    assert set(tables["accuracy_checks"].method) == {"raw", "adjusted"}
+    assert "gain_pct" in tables["accuracy_heldout"]
 
 
 def test_uncapped_odds_ratio_is_not_clipped(panel):
     small = prm.Config(possession_basis="spline", factor_bounds=(0.99, 1.01))
-    capped = acm.fit(panel, "successful_passes", "passes", config=small)
-    free = acm.fit(panel, "successful_passes", "passes", config=small, odds_bounds=acm.UNCAPPED)
+    capped = acm.fit(panel, "successful_passes", "passes", config=small, odds_bounds=None)
+    free = acm.fit(panel, "successful_passes", "passes", config=small)
     assert free.config.factor_bounds == acm.UNCAPPED
     r_capped, r_free = acm.odds_factors(panel, capped), acm.odds_factors(panel, free)
     assert r_capped.factor.between(0.99, 1.01).all()
     assert (r_free.factor.lt(0.99) | r_free.factor.gt(1.01)).any() and not r_free.clipped.any()
     adjusted = acm.adjust_accuracy(panel, "successful_passes", "passes", free)
     assert adjusted.dropna().between(0, 1).all()
-
-
-def test_45_minute_fit_only_counts_and_v4_without_v3_comparison(tmp_path):
-    frame, _ = simulate_history(n_players=48, matches_per_season=10, years=(2022, 2023), seed=8,
-                                schedule="rotating")
-    frame = _with_passes(frame, seed=1)
-    stats = ["passes", "successful_passes"]
-    v3_root, v4_root = tmp_path / "v3", tmp_path / "v4"
-    ws.run_all(frame, "female", stats=stats, output_root=v3_root, n_boot=20, min_minutes=45, evaluate=False)
-    assert not (v3_root / "female" / "passes" / "test_consistency.csv").exists()
-    assert (v3_root / "female" / "passes" / "poisson_rate_model.json").exists()
-    ws.run_all_v4(frame, "female", stats=stats, v3_root=v3_root, output_root=v4_root, n_boot=20,
-                  min_minutes=45, odds_bounds=acm.UNCAPPED, compare_v3=False)
-    cohort = json.loads((v4_root / "female" / "cohort.json").read_text())
-    assert cohort["min_minutes"] == 45
-    tables = ws.summarize_v4("female", v4_root)
-    assert set(tables["accuracy_checks"].method) == {"raw", "v4"}
-    assert "gain_vs_raw_pct" in tables["accuracy_heldout"] and "gain_vs_v3_pct" not in tables["accuracy_heldout"]
-    v4 = pd.read_parquet(v4_root / "female" / "adjusted_player_match.parquet")
-    assert v4.loc[v4.in_cohort, "minutes"].ge(45).all()

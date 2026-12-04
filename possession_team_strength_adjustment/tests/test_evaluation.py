@@ -83,3 +83,17 @@ def test_simulation_has_known_zero_effect_and_nontrivial_opportunities():
     assert history.minutes.nunique() > 1 and history.interceptions.eq(0).any()
     recovered = rate_recovery(history.true_reference_rate, history.true_reference_rate)
     assert recovered["rmse"] == 0 and recovered["rank_correlation"] == 1
+
+
+def test_fixed_possession_adjust_scales_by_the_exposure_share():
+    rows = pd.DataFrame({"interceptions": [4.0, 4.0], "passes": [30.0, 30.0], "goals": [1.0, 1.0],
+                         "q_own": [0.75, 0.25], "q_opp": [0.25, 0.75], "minutes": [90.0, 90.0]})
+    np.testing.assert_allclose(ev.fixed_possession_adjust(rows, "interceptions"), [8.0, 4.0 * 0.5 / 0.75])
+    np.testing.assert_allclose(ev.fixed_possession_adjust(rows, "passes"), [20.0, 60.0])
+    np.testing.assert_allclose(ev.fixed_possession_adjust(rows, "goals"), [1.0, 1.0])   # no exposure
+
+
+def test_per90_by_possession_pools_minutes():
+    rows = pd.DataFrame({"q_own": [0.2, 0.25, 0.8], "minutes": [90.0, 45.0, 90.0]})
+    table = ev.per90_by_possession(rows, {"raw": pd.Series([3.0, 0.0, 1.0])}, "x")
+    assert table.per90.round(6).tolist() == [2.0, 1.0]

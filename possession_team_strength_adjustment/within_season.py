@@ -1,21 +1,30 @@
-"""Within-season design (notebook 01): is a player's adjusted stat consistent inside ONE season,
-and does the adjustment remove the possession and opponent of each game?
+"""The context adjustment: fitting, applying and evaluating the count and accuracy models.
 
-Cohort: every player-season (2021-2025, fresh v2 table, rows >= 15 minutes) with at least 7
-distinct games. Seasons do not have to be consecutive and nothing is compared across seasons.
+Design: is a player's adjusted stat consistent inside ONE season, and does the adjustment remove the
+possession, opponent strength and venue of each game?
 
-Split: whole player-seasons are held out, grouped by the player's main team-season so teammates
-stay in the same fold (60% fit / 20% validation / 20% test). The same MATCH can still appear in
-two folds through the two different teams; their players and outcomes are different.
+Cohort: every player-season 2021-2025 (Fall, regular season) with at least 7 distinct games of 45+ minutes;
+shorter games are left out of every fold. Nothing is compared across seasons.
 
-Adjustment: possession, opponent Elo and venue only. Own-team Elo is dropped because it barely
-moves inside a player-season, so a within-season design cannot learn it.
+Split: whole player-seasons are held out, grouped by the player's main team-season so teammates stay in
+the same fold (60% fit / 20% validation / 20% test). The same MATCH can still appear in two folds through
+the two different teams; their players and outcomes are different.
 
-Model: the Poisson rate model (poisson_rate_model.py), fitted per base stat on the fit fold with settings
-picked on the validation fold, and compared with raw counts (see evaluation.py). Combined stats
-(np_goals, failed_passes, ...) are never fitted: they are rebuilt from the adjusted parts.
-Results go to results/v3_within_season/<gender>/<stat>/, and every adjusted value to
-results/v3_within_season/<gender>/adjusted_player_match.parquet.
+Adjustment: possession, opponent Elo and venue only. Own-team Elo is not used because it barely moves
+inside a player-season, so a within-season design cannot learn it.
+
+Models (both compared with raw counts on held-out player-seasons, see evaluation.py):
+  count model     poisson_rate_model.py, one fit per base stat         -> results/count_model/<gender>/<stat>/
+  accuracy model  accuracy_model.py, one fit per pair in stats.ACCURACY_PAIRS (e.g. completed / attempted
+                  passes); the part is rebuilt as whole_adj x accuracy_adj -> results/accuracy_model/<gender>/<part>/
+Combined stats (np_goals, failed_passes, ...) are never fitted: they are rebuilt from the adjusted parts.
+Every adjusted value goes to results/adjusted_player_match_<gender>.parquet.
+
+Run order (notebooks 01 and 02):
+    run_count_models(table, gender)       fits + evaluates every base stat
+    run_accuracy_models(table, gender)    fits + evaluates every accuracy pair, builds the adjusted table and
+                                          evaluates the capped parts and combined stats on it
+    compare_fixed_possession(table, g)    notebook 03: the adjusted table vs a fixed 50/50 possession correction
 """
 import json
 from dataclasses import asdict
@@ -26,30 +35,30 @@ import pandas as pd
 
 from possession_team_strength_adjustment import accuracy_model as acm, evaluation, poisson_rate_model as prm
 from possession_team_strength_adjustment.data import RESULTS_DIR
-from possession_team_strength_adjustment.stats import (ACCURACY_PAIRS, ACCURACY_PARTS, COMBINED, PART_OF, SIGNED,
-                                                        STATS, combine, valid_observations)
+from possession_team_strength_adjustment.stats import (ACCURACY_PAIRS, COMBINED, PART_OF, SIGNED,
+                                                        STATS, combine, exposure, valid_observations)
 
-OUTPUT_ROOT = RESULTS_DIR / "v3_within_season"
-OUTPUT_ROOT_V4 = RESULTS_DIR / "v4_accuracy"     # v4: total + accuracy (accuracy_model.py); v3 untouched
+COUNT_ROOT = RESULTS_DIR / "count_model"
+ACCURACY_ROOT = RESULTS_DIR / "accuracy_model"
 MIN_GAMES = 7
-MIN_MINUTES = 15         # a game counts toward (and stays in) the cohort only with >= this many minutes
-# The 45+ minute cohort (user decision 2026-12-01): every fold uses only games of 45+ minutes, and a
-# player-season needs 7+ of them. Kept in separate folders so the 15-minute results stay reproducible.
-MIN_MINUTES_45 = 45
-OUTPUT_ROOT_45 = RESULTS_DIR / "v3_within_season_45min"
-OUTPUT_ROOT_V4_45 = RESULTS_DIR / "v4_accuracy_45min"
+MIN_MINUTES = 45         # a game counts toward (and stays in) the cohort only with >= this many minutes
 YEARS = (2021, 2025)
 FOLD_SHARES = {"fit": 0.6, "validation": 0.2, "test": 0.2}
 SEED = 180
-MIN_GAIN = 0.01          # the model is kept only if it beats raw by >= 1% on validation
+MIN_GAIN = 0.01          # validation report: does the model beat raw by >= 1%?
 MODEL = "poisson_rate"
+METHODS = ("raw", "adjusted")
+
+
+def adjusted_table_path(gender):
+    return RESULTS_DIR / f"adjusted_player_match_{gender}.parquet"
 
 
 # --- cohort and split ---
 
 def build_cohort(table, min_games=MIN_GAMES, years=YEARS, min_minutes=MIN_MINUTES):
     """Rows of every player-season with >= min_games distinct games of >= min_minutes. Shorter games are
-    dropped (table rows are already >= 15 min, so the default keeps every row)."""
+    dropped."""
     rows = table[table.year.between(*years) & table.minutes.ge(min_minutes)]
     games = rows.groupby(["player_id", "year"]).match_id.transform("nunique")
     cohort = rows[games >= min_games].copy()
@@ -121,7 +130,7 @@ def select_method(scores):
 
 def _base_report(stat, gender, kind):
     return {"stat": stat, "gender": gender, "kind": kind, "design": "within_season_player_season_holdout",
-            "min_games": MIN_GAMES, "years": list(YEARS), "seed": SEED,
+            "min_games": MIN_GAMES, "min_minutes": MIN_MINUTES, "years": list(YEARS), "seed": SEED,
             "features": "possession + opponent Elo + venue (own Elo not used)"}
 
 
@@ -155,8 +164,8 @@ def _write_report(output, report):
           flush=True)
 
 
-def run_stat(parts, stat, gender, output_root=OUTPUT_ROOT, n_boot=1000, evaluate=True):
-    """Fit the Poisson rate model for one base stat and (evaluate=True) evaluate it against raw."""
+def run_stat(parts, stat, gender, output_root=COUNT_ROOT, n_boot=1000, evaluate=True):
+    """Fit the count model for one base stat and (evaluate=True) evaluate it against raw."""
     output = Path(output_root) / gender / stat
     output.mkdir(parents=True, exist_ok=True)
     fit, validation = parts["fit"], parts["validation"]
@@ -197,41 +206,7 @@ def apply_part_caps(columns, pairs=PART_OF):
     return capped
 
 
-def build_adjusted_table(table, gender, stats, output_root=OUTPUT_ROOT, min_minutes=MIN_MINUTES):
-    """Every player-match 2021-2025 (not only the cohort) with raw (<stat>) and adjusted (<stat>_adj)
-    values of every stat and combined stat. Adjusted = raw where a stat has no model or the game cannot
-    be adjusted. Parts are capped at their whole (stats.PART_OF), then combined stats are rebuilt.
-    Saved as results/v3_within_season/<gender>/adjusted_player_match.parquet; index = table index.
-    Returns (table, {part: share of games capped})."""
-    root = Path(output_root) / gender
-    rows = table[table.year.between(*YEARS)]
-    cohort_index = build_cohort(table, min_minutes=min_minutes).index
-    keys = ["player_id", "match_id", "team_id", "opp_id", "year", "date_utc", "group", "minutes",
-            "q_own", "opp_elo", "venue_c"]
-    out = rows[keys].copy()
-    out["in_cohort"] = out.index.isin(cohort_index)
-    columns = {}
-    for stat in stats:
-        path = root / stat / "poisson_rate_model.json"
-        raw = rows[stat].astype(float)
-        adjusted = (prm.adjust(rows, stat, prm.load_fit(path)).where(raw.notna()).fillna(raw)
-                    if path.exists() else raw)
-        columns[stat], columns[f"{stat}_adj"] = raw, adjusted
-    capped = apply_part_caps(columns)
-    for name in COMBINED:
-        if all(stat in stats for _, stat in COMBINED[name]):
-            columns[name] = combine(columns, name)
-            adjusted = sum(c * columns[f"{s}_adj"] for c, s in COMBINED[name])
-            # after the caps a difference is >= 0 up to rounding
-            columns[f"{name}_adj"] = adjusted if name in SIGNED else adjusted.clip(lower=0)
-    out = pd.concat([out, pd.DataFrame(columns, index=rows.index)], axis=1)
-    out.to_parquet(root / "adjusted_player_match.parquet")
-    (root / "part_caps.json").write_text(json.dumps(capped, indent=2), encoding="utf-8")
-    print(f"{gender}: adjusted table {len(out):,} rows x {len(columns) // 2} stats", flush=True)
-    return out, capped
-
-
-def run_table_stat(parts, name, adjusted_table, gender, report, output_root=OUTPUT_ROOT, n_boot=1000):
+def run_table_stat(parts, name, adjusted_table, gender, report, output_root=COUNT_ROOT, n_boot=1000):
     """Evaluate a stat whose adjusted values come from the adjusted table: a combined stat rebuilt from
     adjusted parts, or a base stat after its part cap."""
     output = Path(output_root) / gender / name
@@ -259,50 +234,35 @@ def run_table_stat(parts, name, adjusted_table, gender, report, output_root=OUTP
     return output
 
 
-def run_all(table, gender, stats=STATS, output_root=OUTPUT_ROOT, n_boot=1000, combined=True,
-            min_minutes=MIN_MINUTES, evaluate=True):
-    """Cohort + split once, then every base stat, the adjusted table (with part caps), the capped base
-    stats re-scored on their capped values, and the combined stats. Finished steps are skipped
-    (the adjusted table is always rebuilt)."""
+def split_once(table, min_minutes=MIN_MINUTES):
+    """Cohort + fit / validation / test split, the same every time (fixed seed)."""
     cohort = build_cohort(table, min_minutes=min_minutes)
     parts = split_player_seasons(cohort)
+    info = {"min_minutes": min_minutes, "cohort": cohort_summary(cohort), "split": check_split(parts)}
+    return parts, info
+
+
+def run_count_models(table, gender, stats=STATS, output_root=COUNT_ROOT, n_boot=1000, min_minutes=MIN_MINUTES,
+                     evaluate=True):
+    """Cohort + split once, then fit (and with evaluate=True, score against raw) the count model of every
+    base stat. Finished stats are skipped."""
+    parts, info = split_once(table, min_minutes)
     root = Path(output_root) / gender
     root.mkdir(parents=True, exist_ok=True)
-    info = {"min_minutes": min_minutes, "cohort": cohort_summary(cohort), "split": check_split(parts)}
     (root / "cohort.json").write_text(json.dumps(info, indent=2, default=str), encoding="utf-8")
     for stat in stats:
         if (root / stat / "report.json").exists():
             print(f"Skip {gender} {stat}: already done", flush=True)
             continue
         run_stat(parts, stat, gender, output_root, n_boot, evaluate)
-    if not combined:
-        return info
-    if not evaluate:          # fits + adjusted table only (no scoring of capped or combined stats)
-        build_adjusted_table(table, gender, stats, output_root, min_minutes)
-        return info
-    adjusted, capped = build_adjusted_table(table, gender, stats, output_root, min_minutes)
-    for part, share in capped.items():
-        path = root / part / "report.json"
-        report = json.loads(path.read_text(encoding="utf-8"))
-        if share == 0 or "part_cap" in report or not (root / part / "poisson_rate_model.json").exists():
-            continue
-        report["part_cap"] = {"wholes": [w for p, w, _ in PART_OF if p == part], "share_of_games_capped": share,
-                              "note": "evaluation below uses the capped adjusted values"}
-        run_table_stat(parts, part, adjusted, gender, report, output_root, n_boot)
-    for name, terms in COMBINED.items():
-        if all(stat in stats for _, stat in terms) and not (root / name / "report.json").exists():
-            report = _base_report(name, gender, "combined")
-            report["formula"] = " ".join(f"{c:+g}*{s}" for c, s in terms)
-            report["status"] = "rebuilt from adjusted (capped) parts"
-            run_table_stat(parts, name, adjusted, gender, report, output_root, n_boot)
     return info
 
 
 # --- reading the saved results back ---
 
-def summarize(gender, output_root=OUTPUT_ROOT):
+def summarize(gender, output_root=COUNT_ROOT):
     """Three tables for one gender:
-    heldout     - per stat: test Poisson deviance (raw vs Poisson rate model), change with its
+    heldout     - per stat: test Poisson deviance (raw vs count model), change with its
                   team-season bootstrap interval, % gain, validation choice, kind (base / combined);
     consistency - per stat and method: consistency and context-removal metrics on the test fold;
     status      - per stat: adjusted or not and why (e.g. too few events)."""
@@ -334,20 +294,16 @@ def summarize(gender, output_root=OUTPUT_ROOT):
             pd.DataFrame(status).set_index("stat"))
 
 
-# === v4: total + accuracy (notebook 02) ===
-# Wholes and every stat outside stats.ACCURACY_PAIRS keep their v3 Poisson rate model (read from the v3
-# results, not refitted). Each part in ACCURACY_PAIRS gets an accuracy model (accuracy_model.py) and
-# part_adj = whole_adj x accuracy_adj, built in chain order (shots_on_target before goals).
-# Raw rows with part > whole (only goals > shots_on_target in the data): part_adj = NaN, not flagged.
-# Results: results/v4_accuracy/<gender>/<part>/ and results/v4_accuracy/<gender>/adjusted_player_match.parquet.
-V4_METHODS = ("raw", "v3", "v4")
-
+# === accuracy model (notebook 02) ===
+# Wholes and every stat outside stats.ACCURACY_PAIRS keep their count model. Each part in ACCURACY_PAIRS gets
+# an accuracy model (accuracy_model.py) and part_adj = whole_adj x accuracy_adj, built in chain order
+# (shots_on_target before goals). Raw rows with part > whole (only goals > shots_on_target): part_adj = NaN.
 
 def accuracy_pairs(stats):
     return [(part, whole) for part, whole in ACCURACY_PAIRS if part in stats and whole in stats]
 
 
-def run_accuracy_fit(parts, part, whole, gender, output_root=OUTPUT_ROOT_V4, odds_bounds=None):
+def run_accuracy_fit(parts, part, whole, gender, output_root=ACCURACY_ROOT, odds_bounds=acm.UNCAPPED):
     """Fit the accuracy model for one pair on the fit fold (settings picked on validation) and save it."""
     output = Path(output_root) / gender / part
     output.mkdir(parents=True, exist_ok=True)
@@ -372,14 +328,17 @@ def run_accuracy_fit(parts, part, whole, gender, output_root=OUTPUT_ROOT_V4, odd
     return report
 
 
-def build_adjusted_table_v4(table, gender, stats, v3_root=OUTPUT_ROOT, output_root=OUTPUT_ROOT_V4,
-                            min_minutes=MIN_MINUTES, years=YEARS, output_path=None):
-    """Like build_adjusted_table, but every part in ACCURACY_PAIRS is whole_adj x accuracy_adj.
-    Adds <part>_acc (raw accuracy) and <part>_acc_adj; NaN where the game has no attempts.
+def build_adjusted_table(table, gender, stats=STATS, count_root=COUNT_ROOT, accuracy_root=ACCURACY_ROOT,
+                         min_minutes=MIN_MINUTES, years=YEARS, output_path=None):
+    """Every player-match in `years` (not only the cohort) with raw (<stat>) and adjusted (<stat>_adj) values of
+    every stat and combined stat. Base stats use their count model; every part in ACCURACY_PAIRS is
+    whole_adj x accuracy_adj, with <part>_acc (raw accuracy) and <part>_acc_adj (NaN where the game has no
+    attempts). Adjusted = raw where a stat has no model or the game cannot be adjusted. Other parts are capped
+    at their whole (stats.PART_OF), then combined stats are rebuilt.
     years: rows to adjust (the fits always come from the 2021-2025 cohort). output_path: where to save the
-    table (default <output_root>/<gender>/adjusted_player_match.parquet); used by gold_stats for 2021-2026."""
-    v3, root = Path(v3_root) / gender, Path(output_root) / gender
-    root.mkdir(parents=True, exist_ok=True)
+    table (default results/adjusted_player_match_<gender>.parquet); gold_stats passes its own for 2021-2026.
+    Returns (table, {part: share of games capped})."""
+    counts, root = Path(count_root) / gender, Path(accuracy_root) / gender
     rows = table[table.year.between(*years)]
     cohort_index = build_cohort(table, min_minutes=min_minutes).index
     keys = ["player_id", "match_id", "team_id", "opp_id", "year", "date_utc", "group", "minutes",
@@ -391,7 +350,7 @@ def build_adjusted_table_v4(table, gender, stats, v3_root=OUTPUT_ROOT, output_ro
     columns = {}
     for stat in stats:
         raw = rows[stat].astype(float)
-        path = v3 / stat / "poisson_rate_model.json"
+        path = counts / stat / "poisson_rate_model.json"
         adjusted = (prm.adjust(rows, stat, prm.load_fit(path)).where(raw.notna()).fillna(raw)
                     if stat not in derived and path.exists() else raw)
         columns[stat], columns[f"{stat}_adj"] = raw, adjusted
@@ -412,23 +371,20 @@ def build_adjusted_table_v4(table, gender, stats, v3_root=OUTPUT_ROOT, output_ro
             adjusted = sum(c * columns[f"{s}_adj"] for c, s in COMBINED[name])
             columns[f"{name}_adj"] = adjusted if name in SIGNED else adjusted.clip(lower=0)
     out = pd.concat([out, pd.DataFrame(columns, index=rows.index)], axis=1)
-    if output_path is None:
-        out.to_parquet(root / "adjusted_player_match.parquet")
-        (root / "part_caps.json").write_text(json.dumps(capped, indent=2), encoding="utf-8")
-    else:
-        output_path = Path(output_path)
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        out.to_parquet(output_path)
-        output_path.with_suffix(".part_caps.json").write_text(json.dumps(capped, indent=2), encoding="utf-8")
-    print(f"{gender}: v4 adjusted table {len(out):,} rows, {len(pairs)} accuracy pairs", flush=True)
+    output_path = Path(output_path) if output_path else adjusted_table_path(gender)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    out.to_parquet(output_path)
+    output_path.with_suffix(".part_caps.json").write_text(json.dumps(capped, indent=2), encoding="utf-8")
+    print(f"{gender}: adjusted table {len(out):,} rows, {len(pairs)} accuracy pairs", flush=True)
     return out, capped
 
 
-def evaluate_accuracy_pair(parts, part, whole, tables, gender, output_root=OUTPUT_ROOT_V4, n_boot=1000):
-    """raw vs v3 vs v4 for one pair, on held-out player-seasons:
-    accuracy - binomial deviance (validation and test), test bootstraps v4-raw and v4-v3, test consistency;
-    successful count - Poisson deviance (test), bootstraps, test consistency (same checks as v3).
-    tables = {"v3": v3 adjusted table, "v4": v4 adjusted table} (indexed like the source table)."""
+def evaluate_accuracy_pair(parts, part, whole, adjusted_table, gender, output_root=ACCURACY_ROOT, n_boot=1000):
+    """raw vs adjusted for one pair, on held-out player-seasons:
+    accuracy - binomial deviance (validation and test), test bootstrap adjusted-raw, test consistency;
+    successful count - Poisson deviance (test), bootstrap, test consistency (same checks as the count model).
+    adjusted_table is indexed like the source table."""
+    tables = {"adjusted": adjusted_table}
     output = Path(output_root) / gender / part
     report_path = output / "report.json"
     report = json.loads(report_path.read_text(encoding="utf-8"))
@@ -452,15 +408,13 @@ def evaluate_accuracy_pair(parts, part, whole, tables, gender, output_root=OUTPU
         scores.insert(0, "stat", part)
         scores.to_csv(output / f"{split}_accuracy_heldout.csv", index=False)
         if split == "test":
-            report["test_accuracy_v4_vs_raw"] = evaluation.binomial_bootstrap_difference(
-                rows, part, whole, predictions["raw"], predictions["v4"], "team_season", n_boot=n_boot, seed=SEED)
-            if "v3" in predictions:
-                report["test_accuracy_v4_vs_v3"] = evaluation.binomial_bootstrap_difference(
-                    rows, part, whole, predictions["v3"], predictions["v4"], "team_season", n_boot=n_boot, seed=SEED)
+            report["test_accuracy_adjusted_vs_raw"] = evaluation.binomial_bootstrap_difference(
+                rows, part, whole, predictions["raw"], predictions["adjusted"], "team_season", n_boot=n_boot,
+                seed=SEED)
             evaluation.accuracy_consistency(rows, history, part, MIN_GAMES).to_csv(
                 output / "test_accuracy_consistency.csv", index=False)
 
-    # successful count (rows every method can score: v4 is NaN where raw part > whole)
+    # successful count (rows both methods can score: adjusted is NaN where raw part > whole)
     rows = parts["test"]
     counts = {"raw": rows[part].where(valid_observations(rows, part))}
     counts.update({name: t.loc[rows.index, f"{part}_adj"].astype(float) for name, t in tables.items()})
@@ -472,9 +426,8 @@ def evaluate_accuracy_pair(parts, part, whole, tables, gender, output_root=OUTPU
         scores = evaluation.score_table(rows, part, predictions)
         scores.insert(0, "stat", part)
         scores.to_csv(output / "test_count_heldout.csv", index=False)
-        for name in [m for m in ("raw", "v3") if m in predictions]:
-            report[f"test_count_v4_vs_{name}"] = evaluation.block_bootstrap_difference(
-                rows, part, predictions[name], predictions["v4"], "team_season", n_boot=n_boot, seed=SEED)
+        report["test_count_adjusted_vs_raw"] = evaluation.block_bootstrap_difference(
+            rows, part, predictions["raw"], predictions["adjusted"], "team_season", n_boot=n_boot, seed=SEED)
         evaluation.consistency_metrics(rows, counts, part, MIN_GAMES).to_csv(
             output / "test_count_consistency.csv", index=False)
     report["evaluated"] = True
@@ -482,45 +435,61 @@ def evaluate_accuracy_pair(parts, part, whole, tables, gender, output_root=OUTPU
     return report
 
 
-def run_all_v4(table, gender, stats=STATS, v3_root=OUTPUT_ROOT, output_root=OUTPUT_ROOT_V4, n_boot=1000,
-               min_minutes=MIN_MINUTES, odds_bounds=None, compare_v3=True):
-    """Same cohort and split as v3. Fits every accuracy pair (finished fits are skipped), builds the v4 table
-    (always rebuilt), then evaluates raw vs v3 vs v4 for each pair (finished evaluations are skipped).
-    Needs the v3 fits (for the totals) and, with compare_v3, the v3 adjusted table (run_all).
-    compare_v3=False compares raw vs v4 only."""
-    v3_table_path = Path(v3_root) / gender / "adjusted_player_match.parquet"
-    if compare_v3 and not v3_table_path.exists():
-        raise ValueError(f"No v3 adjusted table for {gender}: run run_all (notebook 01) first")
-    cohort = build_cohort(table, min_minutes=min_minutes)
-    parts = split_player_seasons(cohort)
-    root = Path(output_root) / gender
+def run_accuracy_models(table, gender, stats=STATS, count_root=COUNT_ROOT, accuracy_root=ACCURACY_ROOT,
+                        n_boot=1000, min_minutes=MIN_MINUTES, odds_bounds=acm.UNCAPPED, evaluate=True,
+                        output_path=None):
+    """Same cohort and split as the count models (run_count_models first: the wholes use their fits).
+    Fits every accuracy pair (finished fits are skipped), builds the adjusted table (always rebuilt), then with
+    evaluate=True scores raw vs adjusted for every pair, every capped part and every combined stat
+    (finished evaluations are skipped). output_path: where to save the adjusted table (default
+    results/adjusted_player_match_<gender>.parquet)."""
+    parts, info = split_once(table, min_minutes)
+    root = Path(accuracy_root) / gender
     root.mkdir(parents=True, exist_ok=True)
-    info = {"min_minutes": min_minutes, "cohort": cohort_summary(cohort), "split": check_split(parts)}
     (root / "cohort.json").write_text(json.dumps(info, indent=2, default=str), encoding="utf-8")
     pairs = accuracy_pairs(stats)
     for part, whole in pairs:
         if (root / part / "report.json").exists():
             print(f"Skip {gender} {part}: already fitted", flush=True)
             continue
-        run_accuracy_fit(parts, part, whole, gender, output_root, odds_bounds)
-    v4, _ = build_adjusted_table_v4(table, gender, stats, v3_root, output_root, min_minutes)
-    tables = {"v3": pd.read_parquet(v3_table_path), "v4": v4} if compare_v3 else {"v4": v4}
+        run_accuracy_fit(parts, part, whole, gender, accuracy_root, odds_bounds)
+    adjusted, capped = build_adjusted_table(table, gender, stats, count_root, accuracy_root, min_minutes,
+                                            output_path=output_path)
+    if not evaluate:
+        return info
     for part, whole in pairs:
         report = json.loads((root / part / "report.json").read_text(encoding="utf-8"))
         if report.get("evaluated"):
             print(f"Skip {gender} {part}: already evaluated", flush=True)
             continue
-        evaluate_accuracy_pair(parts, part, whole, tables, gender, output_root, n_boot)
+        evaluate_accuracy_pair(parts, part, whole, adjusted, gender, accuracy_root, n_boot)
+    counts = Path(count_root) / gender
+    for part, share in capped.items():         # capped parts: re-scored on their capped values
+        path = counts / part / "report.json"
+        if share == 0 or not path.exists():
+            continue
+        report = json.loads(path.read_text(encoding="utf-8"))
+        if "part_cap" in report or not (counts / part / "poisson_rate_model.json").exists():
+            continue
+        report["part_cap"] = {"wholes": [w for p, w, _ in PART_OF if p == part], "share_of_games_capped": share,
+                              "note": "evaluation below uses the capped adjusted values"}
+        run_table_stat(parts, part, adjusted, gender, report, count_root, n_boot)
+    for name, terms in COMBINED.items():       # combined stats: rebuilt from the adjusted parts
+        if all(stat in stats for _, stat in terms) and not (counts / name / "report.json").exists():
+            report = _base_report(name, gender, "combined")
+            report["formula"] = " ".join(f"{c:+g}*{s}" for c, s in terms)
+            report["status"] = "rebuilt from adjusted (capped) parts"
+            run_table_stat(parts, name, adjusted, gender, report, count_root, n_boot)
     return info
 
 
-def summarize_v4(gender, output_root=OUTPUT_ROOT_V4):
+def summarize_accuracy(gender, output_root=ACCURACY_ROOT):
     """Tables for one gender (test fold):
     status            - per pair: adjusted or not, groups without a model;
-    accuracy_heldout  - binomial deviance per attempt for raw / v3 / v4 and v4-raw, v4-v3 with intervals;
+    accuracy_heldout  - binomial deviance per attempt, raw vs adjusted, with the bootstrap interval;
     accuracy_checks   - per pair and method: season accuracy, split-half r, context link, swings;
-    count_heldout     - Poisson deviance of the successful count for raw / v3 / v4 and v4-raw, v4-v3;
-    count_checks      - per pair and method: the v3 consistency metrics on the successful count."""
+    count_heldout     - Poisson deviance of the successful count, raw vs adjusted;
+    count_checks      - per pair and method: the count-model consistency metrics on the successful count."""
     root = Path(output_root) / gender
     status, acc_heldout, acc_checks, count_heldout, count_checks = [], [], [], [], []
     if not root.exists():
@@ -536,17 +505,38 @@ def summarize_v4(gender, output_root=OUTPUT_ROOT_V4):
         for file, column, key, sink in [
                 ("test_accuracy_heldout.csv", "binomial_deviance", "test_accuracy", acc_heldout),
                 ("test_count_heldout.csv", "poisson_deviance", "test_count", count_heldout)]:
-            if not (folder / file).exists() or f"{key}_v4_vs_raw" not in report:
+            if not (folder / file).exists() or f"{key}_adjusted_vs_raw" not in report:
                 continue
             scores = pd.read_csv(folder / file).set_index("method")[column]
-            record = {"stat": part, **{f"{m}_deviance": scores[m] for m in V4_METHODS if m in scores}}
-            for base in [m for m in ("raw", "v3") if f"{key}_v4_vs_{m}" in report]:
-                diff = report[f"{key}_v4_vs_{base}"]
-                record.update({f"v4_minus_{base}": diff["difference"], f"v4_minus_{base}_ci_lower": diff["ci_lower"],
-                               f"v4_minus_{base}_ci_upper": diff["ci_upper"],
-                               f"gain_vs_{base}_pct": -100 * diff["difference"] / scores[base]})
-            sink.append(record)
+            diff = report[f"{key}_adjusted_vs_raw"]
+            sink.append({"stat": part, **{f"{m}_deviance": scores[m] for m in METHODS if m in scores},
+                         "adjusted_minus_raw": diff["difference"], "ci_lower": diff["ci_lower"],
+                         "ci_upper": diff["ci_upper"], "gain_pct": -100 * diff["difference"] / scores["raw"]})
     frame = lambda records: pd.DataFrame(records).set_index("stat") if records else None
     concat = lambda frames: pd.concat(frames, ignore_index=True) if frames else None
     return {"status": frame(status), "accuracy_heldout": frame(acc_heldout), "accuracy_checks": concat(acc_checks),
             "count_heldout": frame(count_heldout), "count_checks": concat(count_checks)}
+
+
+# === baseline comparison: fixed 50/50 possession correction (notebook 03) ===
+
+def compare_fixed_possession(table, gender, stats=None, adjusted=None, min_minutes=MIN_MINUTES):
+    """On the test fold (held-out player-seasons), compare raw counts, a fixed 50/50 possession correction
+    (evaluation.fixed_possession_adjust) and the adjusted table, for every defensive stat by default.
+    adjusted: the adjusted player-match table (default: results/adjusted_player_match_<gender>.parquet).
+    Returns (checks, by_possession): consistency_metrics per stat and method (incl. the within-player link
+    to possession, corr_possession, and the possession swing), and pooled per-90 by own-possession bucket."""
+    stats = stats or [s for s in STATS if exposure(s) == "opponent"]
+    adjusted = pd.read_parquet(adjusted_table_path(gender)) if adjusted is None else adjusted
+    parts, _ = split_once(table, min_minutes)
+    test = parts["test"]
+    checks, by_possession = [], []
+    for stat in stats:
+        raw = test[stat].where(valid_observations(test, stat)).astype(float)
+        counts = {"raw": raw,
+                  "fixed_50_50": evaluation.fixed_possession_adjust(test, stat).where(raw.notna()),
+                  "adjusted": adjusted.loc[test.index, f"{stat}_adj"].astype(float).where(raw.notna())}
+        checks.append(evaluation.consistency_metrics(test, counts, stat, MIN_GAMES))
+        by_possession.append(evaluation.per90_by_possession(test, counts, stat))
+    return pd.concat(checks, ignore_index=True), pd.concat(by_possession, ignore_index=True)
+
