@@ -1,8 +1,7 @@
 """Outcome-aware, left/right-symmetric duel zones.
 
-Standalone port of the team's earlier "multiclass LGBM + folded-y KMeans + L/R split" duel-zone notebook.
-This module is the record of how the 16 saved zones (zone_meta.json) were built; the zones themselves are not
-refit (duel_runs.py reads the saved ones).
+Multiclass LGBM + folded-y KMeans + L/R split. This module is how the 16 saved zones (zone_meta.json) were
+built; the zones themselves are not refit (duel_runs.py reads the saved ones).
 
 The idea
 --------
@@ -27,12 +26,10 @@ tend to turn out. Instead:
 
 Coordinates: 0-120 x 0-80 (StatsBomb scale), own goal at x=0.
 
-Two fixes over the original notebook (both small):
+Symmetry details:
   * Probabilities are symmetrised at predict time (the average of (x, y) and (x, 80 - y)).
     Training on mirrored rows makes LGBM only approximately symmetric, so without this a
-    new point and its mirror could fall in different zones. The notebook's
-    mirror-equality assert reused the original rows' probabilities, so it could not
-    catch that.
+    new point and its mirror could fall in different zones.
   * The train/test split for early stopping happens BEFORE mirroring, so a row and its
     mirror can't sit on opposite sides of the split.
 """
@@ -134,7 +131,7 @@ class DuelZoneModel:
         x, y = d[x_col].to_numpy(float), d[y_col].to_numpy(float)
         self._fit_outcome_model(x, y, defensive_outcome(d))
 
-        # Cluster on the original + mirrored rows, as the notebook does
+        # Cluster on the original + mirrored rows
         xa, ya = np.r_[x, x], np.r_[y, PITCH_Y - y]
         F = self._features(xa, ya)
         self.scaler_ = StandardScaler().fit(F)
@@ -166,7 +163,7 @@ class DuelZoneModel:
 
     # ---- freezing ----------------------------------------------------------------
     def zone_raster(self, res: float = 0.5, sigma: float = 10.0) -> dict:
-        """Smoothed, de-speckled zone raster (notebook cell 29). Store it and stop refitting."""
+        """Smoothed, de-speckled zone raster. Store it and stop refitting."""
         from scipy import ndimage
 
         xs, ys = np.arange(0, PITCH_X + res, res), np.arange(0, PITCH_Y + res, res)

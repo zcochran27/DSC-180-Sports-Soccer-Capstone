@@ -85,8 +85,7 @@ def clean_events(df, event_type):
         keep &= ~bad_shape
     df = df[keep].reset_index(drop=True)
     if event_type == "pass":
-        # Height: NULL = ground (checked: avg length 16.9m, almost no long-pass tags). User choice:
-        # ground vs high only, so 'low' (crosses) -> ground and 'blocked' (crosses) -> high.
+        # Height: NULL = ground (checked: avg length 16.9m, almost no long-pass tags). Ground vs high only, so 'low' (crosses) -> ground and 'blocked' (crosses) -> high.
         df["is_high"] = df["pass_height"].isin(["high", "blocked"]).astype(np.int8)
     df["group"] = df["group"].astype("category")
     df["position"] = df["position"].astype("category")

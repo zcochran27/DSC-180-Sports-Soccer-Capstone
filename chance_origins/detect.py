@@ -1,7 +1,6 @@
 """Chance-origin detection: for every shot and own goal, find the event that started the attack.
 
-Port of the team's earlier possession-centric chance-origin code (OriginFinder) to plain functions on our
-wyscout.events columns (see event_data.py). Same rules, windows and seven categories:
+Plain functions on our wyscout.events columns (see event_data.py). Seven categories:
 
     corner, free_kick, throw_in       attacking-team restarts
     goalkeeper_distribution           goal kick or the attacking team's keeper playing it out
@@ -19,14 +18,13 @@ Steps for one match (detect_match):
   5. The best shot of the chain (a goal first, else the highest xG) is the chance's shot and quality.
   6. Own goals are credited to the team that benefits, using its latest possession.
 
-Fixes compared with the earlier code (each has a test in tests/test_chance_origins.py):
+Edge cases (each has a test in tests/test_chance_origins.py):
   - own goals go through the full find_origin (incl. the rebound walk), not only possession_origin;
   - when a possession opens with a duel (two rows share one event_num), the attacking team's row is used;
     a tick counts as a real event if ANY of its rows is one (not only the first row);
-  - the best-shot key works with numpy / pandas booleans (an `is True` test misses them);
   - an interception's related_event_id is only used if it points to an OPPONENT pass (Wyscout sometimes links
-    the intercepting team's next pass, which made our own pass the origin and charged nobody);
-  - lookups use per-match dicts and sorted lists instead of filtering the whole table each time.
+    the intercepting team's next pass, which would make our own pass the origin and charge nobody).
+Lookups use per-match dicts and sorted lists.
 
 A chance is a dict; detect_events() turns all matches into one DataFrame per output table.
 """

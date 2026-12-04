@@ -18,7 +18,7 @@ match's minutes are split across groups by the player's share of clustered event
     profiles = player_data.build_profiles(data)       # {"rows": ..., "counts": ...}  (FIT_YEARS only)
 
 The event_clusters table also has 2026 events. build_profiles keeps FIT_YEARS by default, so the
-archetypes are fit on the same rows as before; assign.py builds every season with years=None.
+archetypes are fit on the 2021-2025 rows only; assign.py builds every season with years=None.
 Keep the cluster_locations cache from the fit seasons (it decides the opposition-box aerial cluster).
 """
 from pathlib import Path

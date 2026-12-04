@@ -66,10 +66,8 @@ DEFAULT_CONFIG = {
 
     # finish: judged per final-third visit. A visit is finish if it reaches the box / has a
     # shot, or has >= finish_min_actions own actions and lasts >= finish_min_s. Also used for direct -> finish.
-    "finish_rule": "visit",               # "held" = finish once the ball is held in the final third >= finish_settle_s
     "finish_min_actions": 2,
     "finish_min_s": 3.0,
-    "finish_settle_s": 1.0,               # only used by finish_rule = "held"
 
     # smoothing: used for the stored labels. segment.final_labels applies it when this is True; False = the
     # unsmoothed labels.

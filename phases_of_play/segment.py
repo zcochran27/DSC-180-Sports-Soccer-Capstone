@@ -244,7 +244,7 @@ def _label_match(m, cfg):
                 # It opens the kicker's team possession, so winning the header is a regain.
                 chain_index += 1
                 chain = {"owner": kicker, "t0": a["t"][rows[0]], "passes": a["completed_pass"][rows[0]],
-                         "headers": 0, "entry_t": None}
+                         "headers": 0}
                 while k < len(rows) and (k == 0 or not a["control"][rows[k]]):
                     i = rows[k]
                     set_frame(i, kicker)
@@ -290,7 +290,7 @@ def _label_match(m, cfg):
 
         if not continuation:
             chain_index += 1
-            chain = {"owner": owner, "t0": a["t"][rows[k0]], "passes": 0, "headers": 0, "entry_t": None}
+            chain = {"owner": owner, "t0": a["t"][rows[k0]], "passes": 0, "headers": 0}
             carry_in = None
         else:
             carry_in = carry
@@ -333,10 +333,7 @@ def _finish_rows(a, r, rows, owner, chain, next_ball_time, cfg):
     team's first action back outside ends it). The whole visit is finish when it reaches the box (an action in the
     box, a pass / carry ending in the box, or a shot) or has >= finish_min_actions own actions and lasts
     >= finish_min_s (from its first action to the team's next action outside, or to the end of the block).
-    A visit still open at the block end is carried in the chain to a continuation block (after a disruption).
-    config finish_rule = "held" switches back to the earlier rule (ball held in the final third >= 1 s)."""
-    if cfg["finish_rule"] == "held":
-        return _final_third_held(a, r, rows, owner, chain, cfg)
+    A visit still open at the block end is carried in the chain to a continuation block (after a disruption)."""
     ft = cfg["final_third_x"]
     fin = {i: False for i in rows}
 
@@ -367,28 +364,8 @@ def _finish_rows(a, r, rows, owner, chain, next_ball_time, cfg):
     return fin
 
 
-def _final_third_held(a, r, rows, owner, chain, cfg):
-    """held[i]: the team has had the ball in the final third for >= finish_settle_s at its own row i.
-    The entry time carries across the chain (a pass or carry into the final third starts the clock)."""
-    held = {}
-    ft = cfg["final_third_x"]
-    for i in rows:
-        held[i] = False
-        if a["team"][i] != owner:
-            continue
-        if r["bx"][i] >= ft:
-            if chain["entry_t"] is None:
-                chain["entry_t"] = a["t"][i]
-        else:
-            chain["entry_t"] = None
-        held[i] = chain["entry_t"] is not None and a["t"][i] - chain["entry_t"] >= cfg["finish_settle_s"]
-        if r["bx"][i] < ft and not _nan(r["bex"][i]) and r["bex"][i] >= ft:
-            chain["entry_t"] = a["t"][i]
-    return held
-
-
 def _dangerous_restart(a, r, rows, owner, cfg):
-    """The old 'qualifying' rule: which restarts are dangerous set plays (the rest end at first reception)."""
+    """Which restarts are dangerous set plays (the rest end at first reception)."""
     i0 = rows[0]
     tp, tags = a["tp"][i0], a["tags"][i0]
     if tp in ("corner", "penalty"):
@@ -698,125 +675,7 @@ def smooth_labels(labelled, config=None):
     return pd.concat(out, ignore_index=True)
 
 
-def _segments_v1(m):
-    """Phases of one labelled match as lists of row positions, with their chain and whether the next phase
-    follows directly (no other labelled row in between)."""
-    segs = []
-    for ph, g in m[m["phase_index"].notna()].groupby("phase_index", sort=True):
-        rows = list(g.index)
-        segs.append({"phase_index": ph, "rows": rows, "label": g["phase"].iloc[0],
-                     "chain": None if pd.isna(g["chain_index"].iloc[0]) else int(g["chain_index"].iloc[0])})
-    for k, sg in enumerate(segs):
-        sg["adjacent_next"] = k + 1 < len(segs) and segs[k + 1]["chain"] == sg["chain"]
-    return segs
-
-
-def _renumber_v1(m):
-    idx, cur, key = [], 0, None
-    for i in range(len(m)):
-        if pd.isna(m.at[i, "phase"]):
-            idx.append(None)
-            continue
-        owner = m.at[i, "team_in_possession_id"]
-        chain = m.at[i, "chain_index"]
-        k = (m.at[i, "spell_index"] if not pd.isna(m.at[i, "spell_index"]) else None,
-             None if pd.isna(chain) else int(chain), None if pd.isna(owner) else int(owner), m.at[i, "phase"])
-        # fouls / shot_against rows have no spell of their own: keep them in the phase before
-        if pd.isna(m.at[i, "spell_index"]) and key is not None and key[1:] == k[1:]:
-            k = key
-        if k != key:
-            cur += 1
-            key = k
-        idx.append(cur)
-    return pd.array(idx, dtype="Int64")
-
-
 # --- one row per phase ---------------------------------------------------------------
-
-def build_phases_v1(labelled, config=None):
-    """Reference version of build_phases (pandas per row; slow). Same output; kept for the equality check.
-
-    A phase lasts from its first event to the next ball event in the same spell, or to the ball-out / whistle row
-    that ended the spell (dead time is excluded). Outcome columns are at team-possession (chain) scope. Positions
-    are in the team-in-possession frame (0-100, attacking left to right).
-    """
-    cfg = dict(DEFAULT_CONFIG, **(config or {}))
-    rows_out = []
-    for mid, m in labelled.groupby("match_id", sort=False):
-        m = m.reset_index(drop=True)
-        t = m["ts"].to_numpy(float)
-        tp = m["type_primary"].astype(str).to_numpy()
-        team = m["team_id"].to_numpy()
-        per = m["period_order"].to_numpy()
-        spell = m["spell_index"]
-        shot = np.array([_is_shot(tp[i], set(m.at[i, "tags"])) for i in range(len(m))])
-        goal = np.array([_is_goal(tp[i], set(m.at[i, "tags"]),
-                                  (not pd.isna(m.at[i, "shot_is_goal"])) and bool(m.at[i, "shot_is_goal"]))
-                         for i in range(len(m))])
-        xg = pd.to_numeric(m["shot_xg"], errors="coerce").fillna(0.0).to_numpy()
-
-        # team-possession (chain) outcomes
-        chains = m[m["chain_index"].notna()].groupby("chain_index", sort=True)
-        c_owner, c_shot, c_goal, c_xg, c_period, c_pids = {}, {}, {}, {}, {}, {}
-        for c, g in chains:
-            owner = int(g["team_in_possession_id"].iloc[0])
-            own = (g["team_id"].to_numpy() == owner)
-            idx = g.index.to_numpy()
-            c_owner[c], c_period[c] = owner, int(per[idx[0]])
-            c_shot[c] = bool(np.any(own & shot[idx]))
-            c_goal[c] = bool(np.any(own & goal[idx]))
-            c_xg[c] = float(np.sum(xg[idx][own & shot[idx]]))
-            c_pids[c] = sorted({int(p) for p in g["possession_id"].dropna()})
-        order = sorted(c_owner)
-        c_loss = {}
-        for c, nxt in zip(order, order[1:] + [None]):
-            c_loss[c] = (nxt is not None and c_period[nxt] == c_period[c] and c_owner[nxt] != c_owner[c]
-                         and not c_goal[c])
-
-        groups = list(m[m["phase_index"].notna()].groupby("phase_index", sort=True))
-        for k, (ph, g) in enumerate(groups):
-            idx = g.index.to_numpy()
-            first, last = idx[0], idx[-1]
-            owner = g["team_in_possession_id"].iloc[0]
-            owner = None if pd.isna(owner) else int(owner)
-            chain = g["chain_index"].iloc[0]
-            chain = None if pd.isna(chain) else int(chain)
-            label = g["phase"].iloc[0]
-            t_end = _phase_end_time(m, t, tp, spell, per, last, cfg)
-            teams = set(int(v) for v in g["team_id"].unique())
-            out_team = next(iter(teams - {owner}), None) if owner is not None else None
-            if owner is not None and out_team is None:
-                other = m.loc[m["team_id"] != owner, "team_id"]
-                out_team = int(other.iloc[0]) if len(other) else None
-            ex, ey = m.at[last, "ball_end_x"], m.at[last, "ball_end_y"]
-            if pd.isna(ex):
-                ex, ey = m.at[last, "ball_x"], m.at[last, "ball_y"]
-            nxt = groups[k + 1][1] if k + 1 < len(groups) else None
-            rg = g["regain_half"].dropna()
-            rows_out.append({
-                "match_id": int(mid), "phase_id": int(ph), "period": m.at[first, "period"],
-                "team_in_possession_id": owner, "team_out_id": out_team,
-                "phase": label, "phase_out": MIRROR[label],
-                "regain_half": rg.iloc[0] if len(rg) else None,
-                "time_start": float(t[first]), "time_end": float(t_end), "duration_s": float(t_end - t[first]),
-                "start_x": m.at[first, "ball_x"], "start_y": m.at[first, "ball_y"], "end_x": ex, "end_y": ey,
-                "n_events": len(idx),
-                "first_event_id": int(m.at[first, "event_id"]), "last_event_id": int(m.at[last, "event_id"]),
-                "possession_ids": sorted({int(p) for p in g["possession_id"].dropna()}),
-                "chain_index": chain,
-                "possession_led_to_shot": c_shot.get(chain) if chain is not None else None,
-                "possession_led_to_goal": c_goal.get(chain) if chain is not None else None,
-                "possession_xg": c_xg.get(chain) if chain is not None else None,
-                "possession_ended_in_loss": c_loss.get(chain) if chain is not None else None,
-                "next_phase": nxt["phase"].iloc[0] if nxt is not None else None,
-                "next_phase_team_id": (None if nxt is None or pd.isna(nxt["team_in_possession_id"].iloc[0])
-                                       else int(nxt["team_in_possession_id"].iloc[0])),
-            })
-    return pd.DataFrame(rows_out, columns=PHASE_COLUMNS)
-
-
-
-# --- fast versions (plain lists; same output as the _v1 functions, checked in tests) -------------------------
 
 def _na_list(series):
     """Column as a plain list with NA -> None."""

@@ -1,7 +1,7 @@
 """Label our duels with the saved duel zones (zone_meta.json) and plot them. No fitting.
 
-The zones are the 16 frozen polygons in zone_meta.json, read by reading_zone_meta.py. duel_zones.py is kept as
-the record of how they were built.
+The zones are the 16 frozen polygons in zone_meta.json, read by reading_zone_meta.py. duel_zones.py is how they
+were built.
 Every gender and position group is described with the same zones. Offensive duels are flipped into the
 defender's frame, (x, y) -> (120 - x, 80 - y), so one map covers both duel types.
 

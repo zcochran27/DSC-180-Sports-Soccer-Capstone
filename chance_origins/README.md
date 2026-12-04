@@ -2,8 +2,7 @@
 
 For every shot and own goal, find the event that started the attack and label how the ball was won.
 One attacking phase counts as one chance: rebounds fold into the original attack. Runs on our own event data
-(`wyscout.events` + `wyscout.possessions`) for every match with events. The rules, windows and seven categories
-follow the team's earlier event pipeline, with the edge cases listed below handled.
+(`wyscout.events` + `wyscout.possessions`) for every match with events.
 
 ## Origin categories
 | Category | Assigned when | Origin event |
@@ -29,12 +28,10 @@ Each one has a test in `tests/test_chance_origins.py`.
 2. A possession opened by a duel pair uses the attacking team's row; a tick counts as a real event if any of
    its rows is one.
 3. An interception's `related_event_id` is used only if it points to an opponent pass. Wyscout sometimes links
-   the intercepting team's next pass, which made our own pass the origin and charged nobody.
-4. The best shot of a rebound chain is picked correctly with numpy / pandas booleans.
-5. Turnover attribution is read from the origin itself (interceptions are not relabelled as duels, nor
-   clearances as failed passes). When the origin row does not name the other player of a duel,
+   the intercepting team's next pass, which would make our own pass the origin and charge nobody.
+4. Turnover attribution is read from the origin itself. When the origin row does not name the other player of a duel,
    the duel's other row is used; when the event that won the ball has no player, the next attacking player.
-6. The events of a chance are taken by event order (origin to the chain's last shot), not by timestamp, so
+5. The events of a chance are taken by event order (origin to the chain's last shot), not by timestamp, so
    two chances in the same second never share events.
 
 ## Setup
@@ -52,7 +49,7 @@ stat tables (`player_match_stats`, `team_match_stats`) loaded by `wyscout/`.
   `counts_as_touch`, `is_missed_def_duel`, order in the chance, events / seconds before the shot, locations,
   and the chance's category, xG and goal.
 
-`counts_as_touch` keeps the earlier pipeline's filters: attacking side pass / duel / touch / shot / restart and not a
+`counts_as_touch`: attacking side pass / duel / touch / shot / restart and not a
 turnover; defending side pass / duel / touch / restart and not a duel that recovered the ball.
 
 ## Stats (columns on `player_match_stats` / `team_match_stats`)
