@@ -4,9 +4,6 @@ For every shot and own goal, find the event that started the attack and label ho
 One attacking phase counts as one chance: rebounds fold into the original attack. Runs on our own event data
 (`wyscout.events` + `wyscout.possessions`) for every match with events.
 
-Ported from the old event pipeline (`chance_origins.py` + `build_chance_data` in `eventDataPipeline.py`), with
-the same rules, windows and seven categories, plus the fixes listed below.
-
 ## Origin categories
 | Category | Assigned when | Origin event |
 |---|---|---|
@@ -24,22 +21,25 @@ then xG) gives the chance's xG / goal -> own goals are credited to the team that
 `event_num` is the dense rank of `match_timestamp` inside (match, period), so both rows of a duel share one
 number. The shoot-out period `P` is ignored.
 
-## Fixes compared with the old code
+## Edge cases handled
 Each one has a test in `tests/test_chance_origins.py`.
-1. Own goals go through the full origin search, including the step back from a lone-shot possession (the old
-   code stopped at the shot and labelled it `recovery_other`).
+1. Own goals go through the full origin search, including the step back from a lone-shot possession (stopping
+   at the shot would label them `recovery_other`).
 2. A possession opened by a duel pair uses the attacking team's row; a tick counts as a real event if any of
    its rows is one.
 3. An interception's `related_event_id` is used only if it points to an opponent pass. Wyscout sometimes links
-   the intercepting team's next pass, which made our own pass the origin and charged nobody.
-4. The best shot of a rebound chain is picked correctly with numpy / pandas booleans.
-5. Turnover attribution is read from the origin itself; the old step that relabelled interceptions as duels
-   and clearances as failed passes is gone. When the origin row does not name the other player of a duel,
+   the intercepting team's next pass, which would make our own pass the origin and charge nobody.
+4. Turnover attribution is read from the origin itself. When the origin row does not name the other player of a duel,
    the duel's other row is used; when the event that won the ball has no player, the next attacking player.
-6. The events of a chance are taken by event order (origin to the chain's last shot), not by timestamp, so
+5. The events of a chance are taken by event order (origin to the chain's last shot), not by timestamp, so
    two chances in the same second never share events.
 
-## Tables (MotherDuck, schema `wyscout`)
+## Setup
+
+Follow the setup in the [root README](../README.md). Needs `wyscout.events`, `wyscout.possessions` and the match
+stat tables (`player_match_stats`, `team_match_stats`) loaded by `wyscout/`.
+
+## What goes into MotherDuck (schema `wyscout`)
 - `chances` (PK match_id, shot_event_id): attacking team, best shot (`shot_event_id`), first and last shot of
   the chain, `chance_xg` / `chance_goal` / `chance_on_target`, `is_own_goal` (xG NULL), origin event, type,
   `origin_category`, team, player, location, `is_set_piece` (corner / free kick), `turnover`,
@@ -49,7 +49,7 @@ Each one has a test in `tests/test_chance_origins.py`.
   `counts_as_touch`, `is_missed_def_duel`, order in the chance, events / seconds before the shot, locations,
   and the chance's category, xG and goal.
 
-`counts_as_touch` keeps the old filters: attacking side pass / duel / touch / shot / restart and not a
+`counts_as_touch`: attacking side pass / duel / touch / shot / restart and not a
 turnover; defending side pass / duel / touch / restart and not a duel that recovered the ball.
 
 ## Stats (columns on `player_match_stats` / `team_match_stats`)
@@ -79,10 +79,10 @@ Season tables: `wyscout.rollup` sums the match totals into `team_term_stats` / `
 "Chance Origins": `percent_turnover_chance_share`, `percent_set_piece_chance_share`, `ratio_xg_per_chance`
 (each also `_against`), `ratio_touches_per_chance_involved`.
 
-Possession / opponent adjustment: `possession_team_strength_adjustment.stats.CHANCE_STATS` lists the player
-stems; set `INCLUDE_CHANCE_STATS = True` in its notebooks 00 and 01 to export and fit them.
+Possession / opponent adjustment: the player chance stems are context-adjusted in `gold_stats/adjust_counts.py`
+(`gold_stats.stat_list.POISSON_NEW`) with the same count model as the other stats.
 
-## Running
+## How to run
 Open `notebooks/chance_origins.ipynb`:
 1. Sample run on 60 fixed matches (read only): summary, categories, turnover coverage, per-match stats,
    hand traces.
@@ -95,6 +95,22 @@ lose their chance values. Re-run them with
 `store.run_matches(con, match_ids=store.stale_matches(con), force=True)`.
 
 Tests: `python -m pytest chance_origins/tests`.
+
+## Results
+
+29,970 matches processed (Fall 2021-2026; 27,718 have at least one chance): 625,718 chances and 5,673,052
+chance events. 37.6% of chances start
+with a turnover (`intercepted_pass` or `tackle`); 0.2% are own goals.
+
+| Origin | Chances | Share | Mean chance xG | Goal % |
+|---|---|---|---|---|
+| throw_in | 141,277 | 22.6% | 0.063 | 9.4 |
+| intercepted_pass | 131,850 | 21.1% | 0.119 | 11.6 |
+| tackle | 103,229 | 16.5% | 0.118 | 11.3 |
+| corner | 89,084 | 14.2% | 0.133 | 11.9 |
+| free_kick | 76,452 | 12.2% | 0.130 | 11.5 |
+| recovery_other | 52,560 | 8.4% | 0.124 | 11.8 |
+| goalkeeper_distribution | 31,266 | 5.0% | 0.118 | 11.8 |
 
 ## Files
 | File | Role |

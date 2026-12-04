@@ -1,9 +1,9 @@
 -- Wyscout NCAA soccer schema for MotherDuck / DuckDB.
 -- Ids are BIGINT, coordinates and stats DOUBLE. Idempotent: safe to run repeatedly.
--- Stat tables only declare their key columns; load_motherduck.py adds metric columns
+-- Stat tables only declare their key columns; load.py adds metric columns
 -- (total_*, average_*, percent_*) as the API returns them.
 -- DuckDB does not enforce foreign keys on upsert-heavy tables, so relationships are
--- documented in comments and checked by the integrity queries in load_motherduck.py.
+-- documented in comments and checked by the integrity queries in load.py.
 
 CREATE SCHEMA IF NOT EXISTS wyscout;
 SET search_path = 'wyscout';
@@ -342,7 +342,7 @@ CREATE TABLE IF NOT EXISTS ingest_log (
     PRIMARY KEY (entity, key)
 );
 
--- ── Season rollups across competitions (built by season_rollup.py) ───────────
+-- ── Season rollups across competitions (built by rollup.py) ───────────
 
 -- One row per season: parsed year / Fall-Spring term. kind: regular / friendly / cancelled.
 -- Scope: only Fall seasons from 2021 on are kept (wyscout.load skips the rest), so term is always Fall.

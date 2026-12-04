@@ -1,4 +1,4 @@
-"""Context adjustment of VAEP with an additive linear model (user decision 2026-12-03).
+"""Context adjustment of VAEP with an additive linear model.
 
 VAEP can be negative, so the Poisson rate model's multiplicative factor does not apply. Per position group g,
 player i, match m:
@@ -192,7 +192,7 @@ def evaluate(test, stat, fitted):
     return out
 
 
-def run_all(table, gender, stats, output_root, min_minutes=ws.MIN_MINUTES_45):
+def run_all(table, gender, stats, output_root, min_minutes=ws.MIN_MINUTES):
     """Cohort + split (same as the Poisson model's 45-minute run), then tune and evaluate every stat.
     Saves <output_root>/<gender>/<stat>/vaep_linear.json and report.json. Finished stats are skipped."""
     cohort = ws.build_cohort(table, min_minutes=min_minutes)

@@ -8,11 +8,10 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 ZONE_META_PATH = Path(__file__).resolve().parent / "zone_meta.json"
 
 # ---------------------------------------------------------------------------
-# Zach's pipeline -- hyperparameters copied verbatim from
-# UCSD-Soccer-Analytics-Team/notebooks/clusteringSymm_Model.ipynb, cell 15.
+# Raster settings the saved zones were made with.
 # ---------------------------------------------------------------------------
 
-RASTER_RES = 0.5           # pitch units per grid step (matches the notebook's coach-facing map)
+RASTER_RES = 0.5           # pitch units per grid step
 
 # ---------------------------------------------------------------------------
 # Zone shapes -- cosmetic only. Real events never go through this raster; see `classify`.

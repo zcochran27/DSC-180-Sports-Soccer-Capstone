@@ -43,19 +43,20 @@ def _sql(gender, years):
     """
 
 
-def cache_path(gender):
-    return event_data.CACHE_DIR / f"{gender}_ground_duel.parquet"
+def cache_path(gender, years=event_data.YEARS):
+    return event_data.CACHE_DIR / f"{gender}_ground_duel{event_data.years_suffix(years)}.parquet"
 
 
-def load_duels(gender, refresh=False, con=None):
-    """Defensive + offensive ground duels of one gender. Loads from MotherDuck the first time (or refresh=True)."""
-    path = cache_path(gender)
+def load_duels(gender, refresh=False, con=None, years=event_data.YEARS):
+    """Defensive + offensive ground duels of one gender. Loads from MotherDuck the first time (or refresh=True).
+    years: other seasons than event_data.YEARS (e.g. (2026, 2026)) get their own cache file."""
+    path = cache_path(gender, years)
     if path.exists() and not refresh:
         return pd.read_parquet(path)
     if con is None:
         from low_minute_player_analysis import common
         con = common.connect()
-    raw = con.execute(_sql(gender, event_data.YEARS)).df()
+    raw = con.execute(_sql(gender, years)).df()
     df, drops = event_data.clean_events(raw, "ground_duel")
     df = df.rename(columns=FLAGS)
     for col in list(FLAGS.values())[1:]:

@@ -1,6 +1,6 @@
-"""The player-match table the Poisson rate model is trained and evaluated on.
+"""The player-match table the count and accuracy models are trained and evaluated on.
 
-One row per player per match, with the pilot stat totals plus the game context:
+One row per player per match, with the stat totals (stats.STATS) plus the game context:
     q_own / q_opp       possession share (0-1) of the player's team / the opponent in that match
     own_elo / opp_elo   pre-match Elo, rebuilt locally (rating_history.py)
     is_home, venue_c    home designation, and +1/2 home / -1/2 away / 0 neutral
@@ -26,7 +26,7 @@ from possession_team_strength_adjustment import match_filter
 from possession_team_strength_adjustment.stats import STATS, valid_observations
 
 RESULTS_DIR = Path(__file__).parent / "results"
-PIPELINE_VERSION = "2.0-foundation"   # stored in the saved table manifests
+TABLE_VERSION = "player-match-1"   # stored in the saved table manifests
 MIN_MINUTES = 15
 PAIR_TOLERANCE = 1.0     # percentage points the two possession values may be off from 100
 MIN_SHARE = 5.0          # each team must have at least this much possession (percent)
@@ -165,12 +165,12 @@ def clean(df, stats=STATS, *, return_ledger=False, min_elo_matches=1):
 
 
 def save_table(table, gender, name="player_match"):
-    """Write results/v2/{name}_{gender}.parquet plus a content manifest."""
-    target = RESULTS_DIR / "v2"
+    """Write results/tables/{name}_{gender}.parquet plus a content manifest."""
+    target = RESULTS_DIR / "tables"
     target.mkdir(parents=True, exist_ok=True)
     path = target / f"{name}_{gender}.parquet"
     table.to_parquet(path, index=False)
-    manifest = {"pipeline_version": PIPELINE_VERSION, "fingerprint": frame_fingerprint(table),
+    manifest = {"table_version": TABLE_VERSION, "fingerprint": frame_fingerprint(table),
                 "rows": len(table), "gender": gender,
                 "cleaning": table.attrs.get("cleaning", {"missing_policy": "unverified"}),
                 "rating_provenance": table.attrs.get("rating_provenance", {"method": "unverified"}),
@@ -181,12 +181,12 @@ def save_table(table, gender, name="player_match"):
 
 def load_table(gender, name="player_match"):
     """Read the saved table and check it against its manifest (refuses a changed or unversioned file)."""
-    path = RESULTS_DIR / "v2" / f"{name}_{gender}.parquet"
+    path = RESULTS_DIR / "tables" / f"{name}_{gender}.parquet"
     manifest_path = path.with_suffix(".manifest.json")
     if not path.exists() or not manifest_path.exists():
         raise ValueError(f"No saved table for {gender}: run notebook 00 (source_data.export_fresh_data)")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     table = pd.read_parquet(path)
-    if manifest.get("pipeline_version") != PIPELINE_VERSION or manifest.get("fingerprint") != frame_fingerprint(table):
+    if manifest.get("table_version") != TABLE_VERSION or manifest.get("fingerprint") != frame_fingerprint(table):
         raise ValueError("Table does not match its manifest; rebuild it with notebook 00")
     return table

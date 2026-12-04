@@ -21,15 +21,6 @@ MIRROR = {
     "chaotic": "chaotic",
 }
 
-# Phase colours (Okabe-Ito order, checked for colour-blind separation). Same as the replay page.
-PHASE_COLORS = {
-    "set_play": "#e69f00",
-    "direct": "#cc79a7",
-    "transition": "#d55e00",
-    "finish": "#0072b2",
-    "build_up": "#009e73",
-    "chaotic": "#56b4e9",
-}
 
 # Pitch size used to turn 0-100 units into metres.
 M_PER_X = 105.0 / 100.0
@@ -65,23 +56,21 @@ DEFAULT_CONFIG = {
     "switch_dy_ratio": 1.0,               # |dy| > ratio * dx -> a switch, not a long ball forward
     "direct_lookback_uses_time": False,   # look-back settled test: passes only (True = also >= settled_min_s)
 
-    # transition. Trigger chosen by the user (2026-11-30) to match Wyscout's count of transition possessions on the
-    # dev set (results/transition_grid.csv); Wyscout's tags mark regains by zone, not fast breaks, so agreement
-    # alone kept rising as the trigger loosened.
+    # transition. Trigger chosen so the count of transition possessions matches Wyscout's on a development set of
+    # 20 matches; Wyscout's tags mark regains by zone, not fast breaks, so agreement alone kept rising as the
+    # trigger loosened.
     "transition_min_dx_m": 15.0,
     "transition_window_s": 12.0,
     "transition_max_s": 12.0,
     "transition_stall_s": 3.0,
 
-    # finish: judged per final-third visit (user rule 2026-11-30). A visit is finish if it reaches the box / has a
+    # finish: judged per final-third visit. A visit is finish if it reaches the box / has a
     # shot, or has >= finish_min_actions own actions and lasts >= finish_min_s. Also used for direct -> finish.
-    "finish_rule": "visit",               # "held" = the earlier rule: ball held in the final third >= finish_settle_s
     "finish_min_actions": 2,
     "finish_min_s": 3.0,
-    "finish_settle_s": 1.0,               # only used by finish_rule = "held"
 
-    # smoothing: chosen by the user at sign-off (2026-11-30) for the stored labels. segment.final_labels applies it
-    # when this is True; False = the unsmoothed labels.
+    # smoothing: used for the stored labels. segment.final_labels applies it when this is True; False = the
+    # unsmoothed labels.
     "smoothing": True,
     "smooth_min_events": 2,
     "smooth_min_s": 2.0,

@@ -1,6 +1,6 @@
 """Compare our team rankings with published men's D1 rankings (NCAA RPI and Shortlistr).
 
-    table, summary = compare("elo_xg", "2026-11-03", 2026, ref="rpi")
+    table, summary = compare("elo_sqrt", "2026-11-03", 2026, ref="rpi")
 
 The RPI is from https://www.ncaa.com/rankings/soccer-men/d1/ncaa-mens-soccer-rpi (games through
 Nov. 3, 2026). Both files are saved in ratings/reference/. Our ratings only use matches up to
@@ -14,7 +14,7 @@ import pandas as pd
 from scipy.stats import kendalltau, spearmanr
 
 from ratings.data import connect, load_matches
-from ratings.matchup import fit_final, rankings
+from ratings.matchup import fit_model, rankings
 
 REFERENCE_DIR = Path(__file__).parent / "reference"
 REFERENCES = {  # name -> csv file with columns: rank, school
@@ -127,7 +127,7 @@ def compare(model_name, as_of, year, matches=None, con=None, ref="rpi"):
     reference = pd.read_csv(REFERENCES[ref])
     reference["team_id"] = reference["school"].map(match_teams(reference["school"].tolist(), teams))
 
-    model, _, _ = fit_final("male", model_name, matches)
+    model, _, _ = fit_model("male", model_name, matches)
     ours = rankings(model, matches, {}, year)
     ours["model_rank"] = range(1, len(ours) + 1)
 

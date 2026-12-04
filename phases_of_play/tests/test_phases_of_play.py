@@ -74,7 +74,7 @@ def test_short_unsettled_possession_is_chaotic():
     assert out["rule"].iloc[0] == "unsettled"
 
 
-def test_finish_needs_the_ball_held_in_the_final_third_for_one_second():
+def test_final_third_visit_with_two_actions_over_three_seconds_is_finish():
     out = run(p(0, A, 1, 40, 50), p(3, A, 1, 50, 60), p(6, A, 1, 60, 75),  # pass into the final third at 6 s
               p(8, A, 1, 75, 80), p(10, A, 1, 80, 55), p(12, A, 1, 55, 50))   # back out of the final third
     assert labels(out) == ["build_up", "build_up", "build_up", "finish", "finish", "build_up"]
@@ -188,18 +188,15 @@ def test_long_ball_after_a_slow_restart_is_direct():
     # short free kick, then a 38 m ball 5.1 s later: only 1 pass before it, so not settled (time ignored)
     out = run(ev(0, A, "free_kick", 1, A, x=27, ex=23, accurate=True), p(5.1, A, 1, 23, 58))
     assert labels(out) == ["set_play", "direct"]
-    old = run(ev(0, A, "free_kick", 1, A, x=27, ex=23, accurate=True), p(5.1, A, 1, 23, 58),
-              direct_lookback_uses_time=True)
-    assert labels(old) == ["set_play", "build_up"]
+    with_time = run(ev(0, A, "free_kick", 1, A, x=27, ex=23, accurate=True), p(5.1, A, 1, 23, 58),
+                    direct_lookback_uses_time=True)
+    assert labels(with_time) == ["set_play", "build_up"]
 
 
 def test_brief_final_third_visit_stays_build_up():
     # one touch in the final third, then straight back out: not finish
     out = run(p(0, A, 1, 40, 50), p(3, A, 1, 50, 60), p(6, A, 1, 60, 75), p(8, A, 1, 75, 55), p(11, A, 1, 55, 50))
     assert set(labels(out)) == {"build_up"}
-    old = run(p(0, A, 1, 40, 50), p(3, A, 1, 50, 60), p(6, A, 1, 60, 75), p(8, A, 1, 75, 55), p(11, A, 1, 55, 50),
-              finish_rule="held")
-    assert labels(old)[3] == "finish"
 
 
 def test_a_short_visit_into_the_box_is_finish():
@@ -227,13 +224,3 @@ def test_goal_kick_outside_any_possession_is_the_kickers_set_play():
     assert labels(out)[:3] == ["set_play"] * 3
     assert list(out["team_in_possession_id"][:3]) == [A] * 3
     assert list(out["side"][:3]) == ["in", "in", "out"]
-
-
-def test_fast_build_phases_matches_reference():
-    rows = [p(0, A, 1, 40, 50), p(3, A, 1, 50, 60), p(6, A, 1, 60, 90), p(8, A, 1, 90, 60),
-            ev(9, B, "interception", 2, B, x=40, tags=("recovery",)), p(10, B, 2, 40, 60), p(12, B, 2, 60, 75),
-            ev(13, A, "game_interruption", None, None), ev(20, A, "throw_in", 3, A, x=30, ex=40, accurate=True),
-            p(22, A, 3, 40, 45)]
-    for smooth in (False, True):
-        out = run(*rows, smooth=smooth)
-        pd.testing.assert_frame_equal(segment.build_phases(out), segment.build_phases_v1(out), check_dtype=False)

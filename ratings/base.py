@@ -1,5 +1,5 @@
-"""Shared pieces for every rating model: the walk-forward runner, the mapping from rating gap
-to match outcomes, and the scoring metrics.
+"""Shared pieces for the rating models (Elo and the constant baseline): the walk-forward runner,
+the mapping from rating gap to match outcomes, and the scoring metrics.
 
 A rating model is a plain dict (see ratings/specs.py and the files in ratings/models/). Every kind of
 model has three functions:
@@ -9,18 +9,17 @@ model has three functions:
                                    (most models pull their ratings towards the average here)
 `match` is one row from matches.itertuples().
 
-Because all models produce a "gap", we can turn any of them into win/draw/loss probabilities
-with the same outcome mapper and score them all the same way.
+Because both models produce a "gap", they are turned into win/draw/loss probabilities with the
+same outcome mapper and scored the same way.
 """
 import numpy as np
 from scipy.optimize import minimize
 from scipy.special import expit
 
-from ratings.models import constant, dixon_coles, elo, glicko, pi, ridge_gd
+from ratings.models import constant, elo
 
 # model["kind"] -> the file with that kind's gap / update / start_season functions
-MODEL_MODULES = {"constant": constant, "elo": elo, "glicko": glicko, "pi": pi,
-                 "dixon_coles": dixon_coles, "ridge_gd": ridge_gd}
+MODEL_MODULES = {"constant": constant, "elo": elo}
 
 
 # ---------------------------------------------------------------- calling any model

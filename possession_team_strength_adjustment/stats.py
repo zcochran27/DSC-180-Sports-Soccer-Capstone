@@ -47,25 +47,6 @@ STATS = [
     "fouls", "fouls_suffered", "yellow_cards", "red_cards", "direct_red_cards", "offsides",
 ]
 
-# Chance stats built from event data by chance_origins/ (columns total_<stem> in player_match_stats).
-# Not part of STATS, so existing results stay reproducible: pass STATS + CHANCE_STATS to include them
-# (INCLUDE_CHANCE_STATS flag in notebooks 00 and 01).
-CHANCE_STATS = [
-    "chances_involved", "chance_touches", "chance_xg_involved",
-    "opp_chances_involved", "opp_chance_touches", "opp_chance_xg_involved", "opp_chance_missed_def_duels",
-    "chances_started", "chances_started_xg", "turnover_chances_lost", "turnover_chances_lost_xg",
-    "turnover_chances_won", "turnover_chances_won_xg", "set_piece_chances_taken", "set_piece_chances_taken_xg",
-]
-
-# The 23 stats of the first pilot (kept for quick runs).
-PILOT_STATS = [
-    "interceptions", "defensive_duels", "defensive_duels_won", "clearances", "recoveries",
-    "opponent_half_recoveries", "shots_blocked", "sliding_tackles", "fouls",
-    "passes", "forward_passes", "progressive_passes", "passes_to_final_third",
-    "long_passes", "received_pass", "touch_in_box",
-    "shots", "shots_on_target", "xg_shot", "key_passes", "dribbles", "offensive_duels", "losses",
-]
-
 PENALTY_XG = 0.76      # xg_shot includes penalties; a lone penalty is worth exactly 0.76 xG
 COMBINED = {           # name: [(coefficient, base stat), ...]
     "np_goals": [(1, "goals"), (-1, "successful_penalties")],
@@ -106,10 +87,10 @@ PART_OF = [
     ("free_kicks_on_target", "free_kicks", 1), ("direct_free_kicks_on_target", "direct_free_kicks", 1),
 ]
 
-# v4 (accuracy_model.py): these parts are NOT fitted as counts. Their whole keeps its Poisson rate
+# Accuracy model (accuracy_model.py): these parts are NOT fitted as counts. Their whole keeps its count
 # model, the accuracy part / whole gets a logistic model, and part_adj = whole_adj x accuracy_adj, so a
 # part can never exceed its whole. Chain order: shots_on_target is built before goals (goals per shot on
-# target). head_shots, penalties and successful_penalties stay as in v3 (independent fit + PART_OF cap).
+# target). head_shots, penalties and successful_penalties keep their own count fit + the PART_OF cap.
 ACCURACY_PAIRS = [
     ("shots_on_target", "shots"), ("goals", "shots_on_target"),
     ("successful_passes", "passes"), ("successful_smart_passes", "smart_passes"),
@@ -131,7 +112,6 @@ ACCURACY_PAIRS = [
     ("dribbles_against_won", "dribbles_against"),
     ("free_kicks_on_target", "free_kicks"), ("direct_free_kicks_on_target", "direct_free_kicks"),
 ]
-ACCURACY_PARTS = {part for part, _ in ACCURACY_PAIRS}
 
 OWN_EXPOSURE = {"passes", "forward_passes", "progressive_passes", "passes_to_final_third",
                 "long_passes", "received_pass", "touch_in_box", "shots", "shots_on_target",

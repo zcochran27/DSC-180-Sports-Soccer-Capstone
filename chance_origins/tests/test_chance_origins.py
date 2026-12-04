@@ -138,7 +138,7 @@ def test_own_goal_credits_beneficiary_through_the_rebound_walk():
                        ev(5, B, "own_goal", PB, event_id=77))
     og = ch[ch.is_own_goal].iloc[0]
     assert og.team_id == A and og.opponent_team_id == B and og.chance_goal
-    assert og.origin_category == "intercepted_pass"   # old code stopped at the lone shot: recovery_other
+    assert og.origin_category == "intercepted_pass"   # stopping at the lone shot would give recovery_other
     assert pd.isna(og.chance_xg)
 
 

@@ -5,9 +5,7 @@ turnover_player   the defending-team player who LOST the ball
 turnover_starter  the attacking-team player who WON the ball
 origin_player     the player who made the origin event, if it is the attacking team's (chances started,
                   set-piece taker for corners and free kicks)
-
-This replaces the old pipeline's step that relabelled interceptions as duels and clearances as failed
-passes before deciding the turnover columns; origin_category itself is never changed.
+origin_category itself is never changed here.
 """
 from chance_origins.detect import TACKLE, TURNOVERS, known, same
 

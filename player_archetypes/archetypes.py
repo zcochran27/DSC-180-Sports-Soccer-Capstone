@@ -7,7 +7,7 @@ K sweep (sweep_k), per K:
                   both predicting every row (1 = the same archetypes come back every time)
     min_share     smallest archetype's share of rows
 K is picked by hand (dimensions.CHOSEN_DIM_K); otherwise the suggestion (elbow + stability >= 0.8) is used.
-Hard cap (user, 2026-11-20): at most MAX_K = 8 archetypes per position group.
+Hard cap: at most MAX_K = 8 archetypes per position group.
 
     table = archetypes.sweep_k(Z)
     model, labels, soft = archetypes.fit_labels(Z, k)
@@ -45,11 +45,17 @@ def relabel_by_size(labels):
     return np.array([mapping[int(v)] for v in labels]), mapping
 
 
-def memberships(model, X):
-    """Soft memberships (rows x K): softmax of minus the squared distance to each centre, divided by the mean
-    squared distance to the own centre."""
+def membership_temp(model, X):
+    """Mean squared distance to the own centre (the softmax temperature of memberships)."""
     d2 = model.transform(X) ** 2
-    temp = max(float(np.mean(d2.min(axis=1))), 1e-9)
+    return max(float(np.mean(d2.min(axis=1))), 1e-9)
+
+
+def memberships(model, X, temp=None):
+    """Soft memberships (rows x K): softmax of minus the squared distance to each centre, divided by the mean
+    squared distance to the own centre (temp; pass the fit rows' value when scoring new rows)."""
+    d2 = model.transform(X) ** 2
+    temp = membership_temp(model, X) if temp is None else temp
     w = np.exp(-(d2 - d2.min(axis=1, keepdims=True)) / temp)
     return w / w.sum(axis=1, keepdims=True)
 

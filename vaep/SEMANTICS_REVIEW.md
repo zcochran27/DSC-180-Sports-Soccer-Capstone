@@ -1,7 +1,6 @@
 # Wyscout v3 semantics review for VAEP
 
-Reviewed November 13, 2026. This is evidence and implementation guidance, not a
-claim that a completed converter has already been validated. Sources are official
+This is the evidence and implementation guidance behind the converter in `convert.py`. Sources are official
 Wyscout definitions and the socceraction authors' implementation/issues.
 
 ## Coordinate orientation: resolved
@@ -26,7 +25,7 @@ occur at complementary locations, e.g. (79,36) and (21,64).
 The authors' [open v3 support issue](https://github.com/ML-KULeuven/socceraction/issues/156)
 identifies substantial format changes. The current
 [Wyscout converter source](https://raw.githubusercontent.com/ML-KULeuven/socceraction/master/socceraction/spadl/wyscout.py)
-expects the legacy positions, integer type/subtype, and numeric-tag representation,
+expects the Wyscout v2 positions, integer type/subtype, and numeric-tag representation,
 not our flattened v3 fields. Renaming columns alone is insufficient.
 
 Recommendation: implement an explicit, versioned native-v3 adapter and conversion
@@ -97,9 +96,10 @@ use within-period differences and record the normalization rule. No official
 guarantee that event IDs resolve tied timestamps was found in the consulted
 [API documentation](https://apidocs.wyscout.com/).
 
-## Empirical pilot validation — November 13
+## Empirical checks on the 40 pilot matches
 
-An independent read of all 40 local pilot event exports found **69,765 source
+The 40 men's Fall 2025 pilot matches (`sql/pilot_manifest.sql`, ids in `sql/pilot_match_ids.json`) were read
+independently before the converter was written. They hold **69,765 source
 events**, covering August 17–November 16, 2025. Each file's row count agrees with
 its expected database count. Source match IDs agree with the manifest. These are
 the selected pilot matches, not a census of the complete season.
@@ -144,6 +144,5 @@ with a secondary `carry` tag and endpoint payload. Passing/restart events may al
 carry extra carry payloads; avoid emitting multiple actions without a documented
 rule and provenance.
 
-The independent per-match count and goal checks are saved in
-`outputs/pilot_semantics_checks.json`. These checks establish export/goal integrity
-and basic semantic plausibility, not full converter equivalence to SPADL.
+These checks establish export/goal integrity and basic semantic plausibility, not full converter equivalence
+to SPADL.

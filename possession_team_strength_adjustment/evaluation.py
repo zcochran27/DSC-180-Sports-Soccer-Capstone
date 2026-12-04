@@ -419,7 +419,7 @@ def consistency_metrics(rows, counts, stat, min_games=7):
     return pd.DataFrame(records)
 
 
-# --- 5. accuracy (v4): success rates part / whole, scored with the binomial deviance ---
+# --- 5. accuracy: success rates part / whole, scored with the binomial deviance ---
 # Season accuracy is always sum(successes) / sum(attempts). The per-90 helpers above are reused by
 # passing minutes = 90 x attempts, so their "per-90" becomes successes / attempts (a ratio of sums).
 
@@ -581,3 +581,37 @@ def accuracy_consistency(rows, histories, part, min_games=7):
                         "strong_vs_mid": tiers["strong_vs_mid"], "weak_vs_mid": tiers["weak_vs_mid"],
                         "rank_corr_with_raw": float(both.raw.corr(both.method, method="spearman"))})
     return pd.DataFrame(records)
+
+
+# --- 6. baseline: a fixed 50/50 possession correction ---
+# Wyscout's possession-adjusted defensive stats scale a count by 50 / (opponent possession %), assuming the
+# count grows in proportion to the opponent's time on the ball. The same proportional rule is used here on the
+# possession share that creates the opportunity (stats.exposure), to compare it with the count model.
+
+POSSESSION_BINS = (0.0, 0.3, 0.4, 0.5, 0.6, 0.7, 1.0)
+
+
+def fixed_possession_adjust(rows, stat):
+    """count x 0.5 / q, with q = opponent possession for defensive stats and own possession for on-ball stats.
+    Stats without an exposure, and rows without a valid share, keep their raw value."""
+    from possession_team_strength_adjustment.stats import exposure
+    values = pd.to_numeric(rows[stat], errors="coerce").astype(float)
+    side = exposure(stat)
+    if side is None:
+        return values
+    q = pd.to_numeric(rows["q_opp" if side == "opponent" else "q_own"], errors="coerce")
+    return (values * 0.5 / q).where(q > 0, values)
+
+
+def per90_by_possession(rows, counts, stat, bins=POSSESSION_BINS):
+    """Pooled per-90 (sum of values / sum of minutes x 90) by own-possession bucket, one row per method."""
+    bucket = pd.cut(rows["q_own"], list(bins), include_lowest=True)
+    records = []
+    for method, values in counts.items():
+        frame = pd.DataFrame({"value": values, "minutes": rows["minutes"], "bucket": bucket}).dropna()
+        sums = frame.groupby("bucket", observed=True)[["value", "minutes"]].sum()
+        for interval, row in sums.iterrows():
+            records.append({"stat": stat, "method": method, "own_possession": str(interval),
+                            "games": int((frame.bucket == interval).sum()), "per90": per90(row.value, row.minutes)})
+    return pd.DataFrame(records)
+

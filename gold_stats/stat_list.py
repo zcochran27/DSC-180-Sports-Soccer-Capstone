@@ -1,12 +1,12 @@
-"""Every stat in the gold table and how it is treated (user decisions 2026-12-03, see README.md).
+"""Every stat in the gold table and how it is treated (see README.md).
 
 Stems are the player_match_stats / player_match_vaep_stats names without the total_ prefix.
 
-  POISSON_EXISTING  context-adjusted by the existing Poisson rate model fits (v4, 45-minute cohort)
+  POISSON_EXISTING  context-adjusted by the Poisson rate model fits from possession_team_strength_adjustment (45-minute cohort)
   POISSON_NEW       context-adjusted by new Poisson rate model fits (chance stats, VAEP phase action counts)
   VAEP_LINEAR       context-adjusted by the additive linear model (vaep_linear.py), VAEP can be negative
   UNADJUSTED        kept raw (xPass / xDuel already control for difficulty; discipline is a red flag)
-  GK                goalkeeper stats, raw (minutes-only, the user chose no context adjustment for keepers)
+  GK                goalkeeper stats, raw (minutes-only: no context adjustment for keepers)
   COMBINED          rebuilt from the other stems in every layer (raw, adjusted, final)
   RATES             rebuilt from per-90 volumes in every layer
 """
@@ -36,7 +36,7 @@ CHANCE = [
     "opp_chance_missed_def_duels",
 ]
 
-# The 9 phase stats the user kept (2026-12-03)
+# The 9 phase stats kept for the gold table
 ATTACK_PHASES = ["transition", "finish", "build_up"]
 DEFENCE_PHASES = ["defending_transition", "low_block", "defending_build_up"]
 PHASE_PAIRS = ([("passing", p) for p in ATTACK_PHASES] + [("dribbling", p) for p in ATTACK_PHASES]

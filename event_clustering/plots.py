@@ -6,7 +6,6 @@ The pitch is drawn with y flipped so small y (the left side when attacking) is a
     plots.plot_clusters(df, labels, "shot", "Women - Wingers - shots - K-means K=6")
     plots.plot_pass_zones(df, zones, shapes, "...")          # nested pass clusters: zones x shapes
     plots.plot_side_by_side({"women": (df_w, l_w), "men": (df_m, l_m)}, "...")   # panels next to each other
-    plots.plot_k_curves(table, suggested_k, "...")
 """
 import matplotlib.pyplot as plt
 import numpy as np
@@ -151,37 +150,6 @@ def plot_side_by_side(panels, title="", ellipses=True, colors=None):
     for ax, (name, (df, labels)) in zip(axes.flat, panels.items()):
         k = len(np.unique(labels))
         plot_points(df, labels, f"{name} (K={k})", ax=ax, ellipses=ellipses, colors=colors)
-    fig.suptitle(title, fontsize=10)
-    fig.tight_layout()
-    return fig
-
-
-def plot_by_position(df, title="", max_points=6000, ax=None, seed=0):
-    """Events coloured by their raw position label (to see left vs right players)."""
-    if ax is None:
-        _, ax = plt.subplots(figsize=(8, 5.6))
-    draw_pitch(ax)
-    rows = methods.sample_rows(len(df), max_points, seed)
-    sub = df.iloc[rows]
-    positions = sorted(sub["position"].astype(str).unique())
-    for pos, color in zip(positions, cluster_colors(len(positions))):
-        part = sub[sub["position"].astype(str) == pos]
-        ax.scatter(part["x"], part["y"], s=3, alpha=0.5, lw=0, color=color, label=pos)
-    ax.legend(markerscale=4, fontsize=7, loc="upper left", bbox_to_anchor=(1, 1))
-    ax.set_title(title, fontsize=9)
-    return ax
-
-
-def plot_k_curves(table, suggested=None, title=""):
-    """Every score against K, with the suggested K marked."""
-    cols = [c for c in ["inertia", "silhouette", "calinski_harabasz", "davies_bouldin", "stability"]
-            if c in table.columns]
-    fig, axes = plt.subplots(1, len(cols), figsize=(3.0 * len(cols), 2.6))
-    for ax, col in zip(np.atleast_1d(axes), cols):
-        ax.plot(table["k"], table[col], marker="o", ms=3, color="#1f6fb4")
-        if suggested is not None:
-            ax.axvline(suggested, color="#d62728", ls="--", lw=1)
-        ax.set_title(col, fontsize=9); ax.set_xlabel("K", fontsize=8); ax.tick_params(labelsize=7)
     fig.suptitle(title, fontsize=10)
     fig.tight_layout()
     return fig

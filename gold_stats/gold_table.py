@@ -16,7 +16,7 @@ from gold_stats import stat_list as sl
 from low_minute_player_analysis import rate_rebuild
 
 KEYS = ["player_id", "year"]
-# player-seasons removed by the user (2026-12-03): implausible minutes (3,409 in 18 matches)
+# player-seasons removed by hand: implausible minutes (3,409 in 18 matches)
 EXCLUDE = [(476243, 2021)]
 BANDS = [150, 375, 750.0001, 900, np.inf]
 BAND_LABELS = ["150-375", "375-750", "750-900", "900+"]

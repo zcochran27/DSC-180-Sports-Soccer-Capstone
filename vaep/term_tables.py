@@ -15,17 +15,17 @@ instead (the expected_outcome_stats convention) is total_<stem> / exposure_term.
 
 MotherDuck is only READ (term exposure).
 
-    term_tables.build(con)      -> vaep/outputs/oof/stats/{player,team}_term_vaep.parquet
+    term_tables.build(con)      -> vaep/outputs/stats/{player,team}_term_vaep.parquet
 """
 import pandas as pd
 
-from vaep import match_tables, oof_scoring, phase_stats
+from vaep import match_tables, phase_stats, values
 
 TERM_TABLES = {"player": "player_term_stats", "team": "team_term_stats"}
 
 
-def build(con, source=oof_scoring):
-    """Term tables from the match tables of this value source (oof_scoring or final_values)."""
+def build(con, source=values):
+    """Term tables from the match tables of this value source (vaep.values)."""
     folder = match_tables.out_dir(source)
     out = {}
     for scope, table in TERM_TABLES.items():
@@ -59,5 +59,5 @@ def build(con, source=oof_scoring):
     return out
 
 
-def load(scope, source=oof_scoring):
+def load(scope, source=values):
     return pd.read_parquet(match_tables.out_dir(source) / f"{scope}_term_vaep.parquet")

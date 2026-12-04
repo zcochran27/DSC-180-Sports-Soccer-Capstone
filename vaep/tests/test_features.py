@@ -118,17 +118,17 @@ class FeaturesTests(unittest.TestCase):
         self.assertEqual(row['a0_type_defensive_duel'],1)
         self.assertEqual(row['a0_type_unknown'],0)
 
-    def test_actual_pilot_mapped_types_are_in_feature_vocabulary(self):
+    def test_snapshot_mapped_types_are_in_feature_vocabulary(self):
+        from itertools import islice
         from vaep.convert import map_event
-        pilot=Path(__file__).resolve().parents[1]/'data/raw/men2025_pilot'
-        files=sorted(pilot.glob('events_*.json'))
-        if not files:
-            self.skipTest('Local real-data pilot export is unavailable')
+        from vaep.extract import iter_matches
+        snapshot=Path(__file__).resolve().parents[1]/'data/raw/snapshot/male_2025_fall.parquet'
+        if not snapshot.exists():
+            self.skipTest('Local snapshot (python -m vaep.train download) is unavailable')
         types=set()
-        for path in files:
-            payload=json.loads(path.read_text())
-            for values in payload['rows']:
-                action, _, _ = map_event(dict(zip(payload['columns'],values,strict=True)))
+        for _, events in islice(iter_matches(snapshot),40):
+            for event in events:
+                action, _, _ = map_event(event)
                 if action:
                     types.add(action['type_name'])
         self.assertTrue(types)

@@ -7,7 +7,7 @@ Tables
                         join to wyscout.events on (match_id, event_id). Non-ball rows that carry no phase
                         (game_interruption, offside, fairplay) are not stored.
 
-Labels are segment.final_labels with DEFAULT_CONFIG (smoothed, frozen at sign-off 2026-11-30). Each processed
+Labels are segment.final_labels with DEFAULT_CONFIG (smoothed). Each processed
 match is logged in wyscout.ingest_log as entity 'phases', so run_matches() can be stopped and resumed.
 
 Reload gotcha: after `python -m wyscout.load` reloads events, run stale_matches(con) and re-run those matches

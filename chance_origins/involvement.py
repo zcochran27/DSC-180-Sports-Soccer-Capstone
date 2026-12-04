@@ -5,10 +5,10 @@ chance_events  one row per (chance, event) for every event between the origin an
                in event order (period, time, event id) - not by timestamp, so two chances in the same second
                never share events by accident. This is the map from events to chances, with features.
 
-counts_as_touch keeps the old pipeline's filters:
+counts_as_touch:
   attacking side: pass / duel / touch / shot / restart, and not a turnover
   defending side: pass / duel / touch / restart, and not a duel that recovered the ball
-is_missed_def_duel: a defending-side counted duel that is not a turnover (old "missed defensive duels").
+is_missed_def_duel: a defending-side counted duel that is not a turnover (a missed defensive duel).
 """
 from collections import defaultdict
 

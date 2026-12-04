@@ -11,7 +11,7 @@ Outputs in results/<gender>/ (results/<gender>_sample/ for a sample run):
     evaluation/ablation.csv, out_of_fold_scores.csv, calibration.csv, rates_by_<col>.csv, rates_by_tag.csv,
                feature_importance.csv
     models/fold_<k>.txt (+ .json)
-Nothing is written to MotherDuck here (parquet first, MotherDuck after sign-off).
+Nothing is written to MotherDuck here (store.py writes the probabilities after the checks are reviewed).
 """
 import time
 

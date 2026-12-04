@@ -1,4 +1,4 @@
-"""Accuracy model (v4): per position group, how a player's success rate (part / whole, e.g. completed /
+"""Accuracy model: per position group, how a player's success rate (part / whole, e.g. completed /
 attempted passes) moves with the game's context.
 
 For player i in match m, position group g:
@@ -12,11 +12,12 @@ for the whole's count model and are picked on the validation fold by binomial de
 Fit: minimize sum w (log(1 + e^eta) - y eta) + 1/2 * penalty * |c|^2, with y = part / whole, w = attempts
 share (weights sum to 1 in the group), L-BFGS-B with exact gradient. Coefficients are not bounded.
 
-Adjustment on the odds scale: r = clip(exp(-c_g' x), 0.5, 2) and
+Adjustment on the odds scale: r = exp(-c_g' x) and
 
     p_adj = p r / (p r + 1 - p)
 
-so p_adj stays in [0, 1] and games at 0% or 100% are unchanged. r = 1 when the context is invalid,
+so p_adj stays in [0, 1] and games at 0% or 100% are unchanged. The odds ratio r is not clipped (UNCAPPED):
+the odds scale already keeps the adjusted rate inside [0, 1]. r = 1 when the context is invalid,
 outside the training range, or the group has too little data (same rules as the count model).
 A group needs >= 100 rows, >= 20 matches, >= 100 attempts, and at least one success and one failure.
 """
@@ -33,7 +34,7 @@ from possession_team_strength_adjustment import poisson_rate_model as prm
 from possession_team_strength_adjustment.stats import valid_observations
 
 VERSION = "accuracy-model-1"
-UNCAPPED = (0.0, float("inf"))      # odds_bounds for "no clip on the accuracy adjustment" (user, 2026-12-01)
+UNCAPPED = (0.0, float("inf"))      # odds_bounds: no clip on the odds ratio (the default)
 
 
 @dataclass
@@ -135,9 +136,10 @@ def _score(rows, part, whole, p):
     return float(deviance.sum() / n.sum())
 
 
-def tune(train, validation, part, whole, candidates=None, odds_bounds=None):
+def tune(train, validation, part, whole, candidates=None, odds_bounds=UNCAPPED):
     """Fit every candidate and keep the lowest validation binomial deviance (per attempt).
-    odds_bounds replaces the candidates' clip on the odds ratio (UNCAPPED = no clip)."""
+    odds_bounds replaces the candidates' clip on the odds ratio (default UNCAPPED = no clip; None keeps the
+    count model's clip)."""
     candidates = candidates or prm.candidate_configs(whole)
     if odds_bounds is not None:
         candidates = [replace(config, factor_bounds=tuple(odds_bounds)) for config in candidates]
@@ -163,9 +165,9 @@ def tune(train, validation, part, whole, candidates=None, odds_bounds=None):
     return model
 
 
-def fit(train_df, part, whole, *, config=None, validation_df=None, odds_bounds=None):
+def fit(train_df, part, whole, *, config=None, validation_df=None, odds_bounds=UNCAPPED):
     """Fixed config, or pick the config on validation_df. Default: the whole's default config.
-    odds_bounds (e.g. UNCAPPED) overrides the clip on the odds ratio."""
+    odds_bounds overrides the clip on the odds ratio (default UNCAPPED = no clip; None keeps the config's)."""
     if config is not None and validation_df is not None:
         raise ValueError("Pass a fixed config OR validation data for tuning")
     if validation_df is not None:

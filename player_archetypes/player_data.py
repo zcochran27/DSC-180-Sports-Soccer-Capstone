@@ -5,7 +5,7 @@ Source: the event clusters saved to MotherDuck by event_clustering/export_cluste
     wyscout.cluster_definitions  cluster_id, event_type, position_group, cluster_number, pass_zone, pass_shape
 Those only hold qualifying events (2021-2025 Fall regular season, tournaments removed, known non-GK position).
 
-One profile row = player x season (year) x position group (user choice 2026-11-20). The position group is the
+One profile row = player x season (year) x position group. The position group is the
 group of the EVENT (the position the player had at that moment), so a player who moved from CB to CM during a
 season gets two rows, each built only from the events in that group.
 
@@ -15,7 +15,11 @@ match's minutes are split across groups by the player's share of clustered event
 
     con = common.connect()
     data = player_data.load_all(con)                  # parquet caches in results/ (con may be None once cached)
-    profiles = player_data.build_profiles(data)       # {"rows": ..., "counts": ...}
+    profiles = player_data.build_profiles(data)       # {"rows": ..., "counts": ...}  (FIT_YEARS only)
+
+The event_clusters table also has 2026 events. build_profiles keeps FIT_YEARS by default, so the
+archetypes are fit on the 2021-2025 rows only; assign.py builds every season with years=None.
+Keep the cluster_locations cache from the fit seasons (it decides the opposition-box aerial cluster).
 """
 from pathlib import Path
 
@@ -32,6 +36,9 @@ GENDERS = event_data.GENDERS
 GROUPS = event_data.OUTFIELD_GROUPS
 EVENT_TYPES = ["shot", "pass", "aerial_duel", "defensive_duel", "offensive_duel"]
 MIN_MINUTES = 270
+# Seasons the archetypes are FIT on. wyscout.event_clusters also holds 2026 events;
+# later seasons are only labelled with the fitted archetypes (assign.py), never used for fitting.
+FIT_YEARS = (2021, 2025)
 
 _SEASON_JOIN = f"""
     JOIN wyscout.matches ma ON e.match_id = ma.match_id
@@ -52,7 +59,7 @@ COUNTS_SQL = f"""
 
 # Where each cluster's events are on average (per gender), for the pitch plots. Every right-sided position
 # (outside backs / wingers and RCB, RCMF, RDMF, RAMF, ...) is mirrored (y -> 100 - y), the same side handling the
-# events got when they were assigned to clusters (side_handling.LABEL_SIDE = 'all_sided').
+# events got when they were assigned to clusters (side_handling.label_side).
 _RIGHT = ", ".join(f"'{p}'" for p in sorted(RIGHT_SIDED))
 LOCATIONS_SQL = f"""
     WITH ev AS (
@@ -117,16 +124,20 @@ def split_minutes(match_counts, minutes):
     return out
 
 
-def build_profiles(data, min_minutes=MIN_MINUTES):
+def build_profiles(data, min_minutes=MIN_MINUTES, years=FIT_YEARS):
     """The profile tables.
 
     rows:   one row per gender, player_id, year, group with minutes, matches, n_<event_type> and the
             player's name; only rows with >= min_minutes in the group
     counts: gender, player_id, year, group, event_type, cluster_number, n   (events per cluster, same rows)
     all_rows: the rows before the minutes filter (for coverage tables)
+    years: (first, last) seasons to use (default FIT_YEARS); None = every season in the data
     """
     defs = data["cluster_definitions"][["cluster_id", "event_type", "position_group", "cluster_number"]]
-    events = data["cluster_counts"].merge(defs, on="cluster_id", how="left")
+    events = data["cluster_counts"]
+    if years is not None:
+        events = events[events["year"].between(years[0], years[1])]
+    events = events.merge(defs, on="cluster_id", how="left")
     if events["event_type"].isna().any():
         raise ValueError("cluster_counts has cluster_ids missing from cluster_definitions")
     events = events.rename(columns={"position_group": "group"})

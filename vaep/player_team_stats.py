@@ -1,4 +1,4 @@
-"""Player / team match totals from the priced actions (vaep/outputs/oof/values/<season>.parquet).
+"""Player / team match totals from the priced actions (vaep/outputs/values/<season>.parquet).
 
 Stems (each becomes total_<stem> and average_<stem> = per 90 in match_tables.py / term_tables.py):
   vaep              sum of VAEP (offensive + defensive)
@@ -18,7 +18,7 @@ Team rows only:
 Only actions with status 'priced' count (NULL values: first action after a break, invalid actions).
 Other action types (controls, bad touches, fouls, aerial / loose-ball duels) count in vaep but in no group.
 
-Player credit (user's choices, 2026-12-02):
+Player credit:
   - Aerial and loose-ball duels are on the team row only (individual_credit_eligible is False).
   - Linked ground duels: the converter keeps ONE action on the attacker's event. The attacker keeps its value
     and the linked defender (the merged counterpart event on the other team) is ALSO credited with its mirror:

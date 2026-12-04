@@ -2,12 +2,12 @@
 
   load_match_rows(con)          every Fall player-match 2021+ (minutes > 0) from MotherDuck: raw totals of every
                                 gold stem (stat_list.ALL_STEMS), VAEP columns, position, minutes, start flag
-  model_table(gender, rows)     the Poisson model's v2 table (outfield, 15+ min, regular season, with context)
+  model_table(gender, rows)     the context model's player-match table (outfield, 15+ min, regular season, with context)
                                 plus the chance and VAEP columns joined from `rows` (no re-export, so the
                                 context and the existing fits stay identical)
-  fit_new_stats(table, gender)  Poisson rate model fits for stat_list.POISSON_NEW (45-minute cohort)
+  fit_new_stats(table, gender)  count model fits for stat_list.POISSON_NEW (45-minute cohort)
   fit_vaep(table, gender)       VAEP linear model fits (vaep_linear.py, same cohort and split)
-  adjust_model_rows(table, g)   raw + adjusted values of every adjusted stem for the v2 rows of 2021-2026
+  adjust_model_rows(table, g)   raw + adjusted values of every adjusted stem for the table rows of 2021-2026
   build_match_table(rows, adj)  every Fall player-match row with <stem> (raw) and <stem>_adj; rows the models
                                 cannot adjust keep raw values, with adjust_reason saying why
 """
@@ -25,8 +25,8 @@ from possession_team_strength_adjustment import within_season as ws
 from possession_team_strength_adjustment.stats import STATS
 
 RESULTS = Path(__file__).parent / "results"
-NEW_ROOT = RESULTS / "poisson_new_45min"
-VAEP_ROOT = RESULTS / "vaep_linear_45min"
+NEW_ROOT = RESULTS / "count_model_new_stats"
+VAEP_ROOT = RESULTS / "vaep_linear"
 ADJUSTED_DIR = RESULTS / "adjusted"
 YEARS_ALL = (2021, 2026)
 KEYS = ["match_id", "player_id"]
@@ -61,7 +61,7 @@ def load_match_rows(con):
 
 
 def model_table(gender, rows):
-    """v2 table + the chance / VAEP columns it does not hold."""
+    """The context model's table + the chance / VAEP columns it does not hold."""
     table = pdata.load_table(gender)
     extra = rows[KEYS + sl.CHANCE + sl.VAEP_COLUMNS]
     table = table.merge(extra, on=KEYS, how="left", validate="one_to_one")
@@ -69,9 +69,8 @@ def model_table(gender, rows):
 
 
 def fit_new_stats(table, gender, n_boot=1000):
-    """Poisson rate model for the chance stats and the VAEP phase action counts (fits + test-fold evaluation)."""
-    return ws.run_all(table, gender, stats=sl.POISSON_NEW, output_root=NEW_ROOT, n_boot=n_boot,
-                      combined=False, min_minutes=ws.MIN_MINUTES_45)
+    """Count model for the chance stats and the VAEP phase action counts (fits + test-fold evaluation)."""
+    return ws.run_count_models(table, gender, stats=sl.POISSON_NEW, output_root=NEW_ROOT, n_boot=n_boot)
 
 
 def fit_vaep(table, gender):
@@ -79,15 +78,14 @@ def fit_vaep(table, gender):
 
 
 def adjust_model_rows(table, gender):
-    """Raw and adjusted values of every adjusted stem for the v2 rows of 2021-2026 (index = table index).
-    Existing stems: the v4 45-minute fits (all 93 stats are run so accuracy pairs and caps work as before)."""
-    v4, _ = ws.build_adjusted_table_v4(
-        table, gender, STATS, v3_root=ws.OUTPUT_ROOT_45, output_root=ws.OUTPUT_ROOT_V4_45,
-        min_minutes=ws.MIN_MINUTES_45, years=YEARS_ALL, output_path=ADJUSTED_DIR / f"v4_{gender}.parquet")
+    """Raw and adjusted values of every adjusted stem for the table rows of 2021-2026 (index = table index).
+    Existing stems: the count + accuracy model fits (all 93 stats are run so accuracy pairs and caps apply)."""
+    adjusted, _ = ws.build_adjusted_table(table, gender, STATS, years=YEARS_ALL,
+                                          output_path=ADJUSTED_DIR / f"{gender}.parquet")
     rows = table[table.year.between(*YEARS_ALL)]
     columns = {}
     for stat in sl.POISSON_EXISTING:
-        columns[f"{stat}_adj"] = v4[f"{stat}_adj"]
+        columns[f"{stat}_adj"] = adjusted[f"{stat}_adj"]
     for stat in sl.POISSON_NEW:
         path = NEW_ROOT / gender / stat / "poisson_rate_model.json"
         raw = rows[stat].astype(float)

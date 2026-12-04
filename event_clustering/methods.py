@@ -1,7 +1,7 @@
-"""The clustering method: K-means only (GMM and HDBSCAN were tried and dropped, user choice 2026-11-19).
+"""The clustering method: K-means.
 
     model = methods.fit_kmeans(X, k=8)            labels = methods.predict(model, X)
-    model = methods.fit("kmeans", X, k=8)         # same thing; `method` is kept so result files stay named kmeans
+    model = methods.fit("kmeans", X, k=8)         # same thing; `method` names the algorithm
 K-means: fast, round clusters of similar size. MiniBatchKMeans is used for big tables.
 """
 import numpy as np
@@ -20,7 +20,7 @@ def fit_kmeans(X, k, seed=SEED):
 def fit(method, X, k, seed=SEED):
     if method == "kmeans":
         return fit_kmeans(X, k, seed)
-    raise ValueError("method must be 'kmeans' (GMM was dropped)")
+    raise ValueError("method must be 'kmeans'")
 
 
 def predict(model, X):

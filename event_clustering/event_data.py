@@ -1,6 +1,6 @@
 """Load the events we cluster: shots, defensive / offensive / aerial duels and open-play passes.
 
-Rules (agreed with the user):
+Rules:
   - seasons 2021-2025, Fall regular season, tournament matches removed (match_filter.py)
   - men and women loaded separately
   - the position is the RAW label Wyscout puts on each event (events.player_position, e.g. LB, RCMF, SS);
@@ -85,8 +85,7 @@ def clean_events(df, event_type):
         keep &= ~bad_shape
     df = df[keep].reset_index(drop=True)
     if event_type == "pass":
-        # Height: NULL = ground (checked: avg length 16.9m, almost no long-pass tags). User choice:
-        # ground vs high only, so 'low' (crosses) -> ground and 'blocked' (crosses) -> high.
+        # Height: NULL = ground (checked: avg length 16.9m, almost no long-pass tags). Ground vs high only, so 'low' (crosses) -> ground and 'blocked' (crosses) -> high.
         df["is_high"] = df["pass_height"].isin(["high", "blocked"]).astype(np.int8)
     df["group"] = df["group"].astype("category")
     df["position"] = df["position"].astype("category")
@@ -94,8 +93,16 @@ def clean_events(df, event_type):
     return df, drops
 
 
-def cache_path(gender, event_type):
-    return CACHE_DIR / f"{gender}_{event_type}.parquet"
+def years_suffix(years=YEARS):
+    """'' for the default years, else e.g. '_2026' or '_2026_2027' (other years get their own cache files)."""
+    years = tuple(years)
+    if years == tuple(YEARS):
+        return ""
+    return f"_{years[0]}" if years[0] == years[1] else f"_{years[0]}_{years[1]}"
+
+
+def cache_path(gender, event_type, years=YEARS):
+    return CACHE_DIR / f"{gender}_{event_type}{years_suffix(years)}.parquet"
 
 
 def load_events(con, gender, event_type, years=YEARS, refresh=False):
@@ -103,7 +110,7 @@ def load_events(con, gender, event_type, years=YEARS, refresh=False):
     (con may be None when the cache exists)."""
     if gender not in GENDERS or event_type not in EVENT_TYPES:
         raise ValueError(f"gender must be one of {GENDERS}, event_type one of {list(EVENT_TYPES)}")
-    path = cache_path(gender, event_type)
+    path = cache_path(gender, event_type, years)
     if path.exists() and not refresh:
         return pd.read_parquet(path)
     raw = con.execute(_sql(gender, event_type, years)).df()

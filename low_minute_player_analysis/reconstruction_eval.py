@@ -1,4 +1,4 @@
-"""Evaluation: run every method out-of-fold and score volumes and rebuilt rates, by minutes bin.
+"""Evaluation: run the ridge and the raw baseline out-of-fold and score volumes and rebuilt rates, by minutes bin.
 
 Setup (per gender and position group):
   * Training and test rows are per-game prefixes (checkpoints.py): every prefix, up to 750 minutes, of a
@@ -6,7 +6,7 @@ Setup (per gender and position group):
   * 5-fold GroupKFold by player_id over the group's player-seasons: all seasons and prefixes of a player share
     a fold. Each method is fitted on the training folds and predicts every prefix of the held-out players.
   * Minutes bins of the prefix's actual minutes: [0,375) -> 250, [375,625) -> 500, [625,750] -> 750.
-  * Weights: 1 / (rows of that player-season in the bin), for training (ridge, shrinkage, GRU) and for scoring,
+  * Weights: 1 / (rows of that player-season in the bin), for training the ridge and for scoring,
     so each player-season counts once per bin.
 
 Scoring (per gender, group, bin, method, stat):
@@ -14,16 +14,16 @@ Scoring (per gender, group, bin, method, stat):
   rates         the estimate's volume profile is pushed through rate_rebuild.rebuild_rates and compared with the
                 rates rebuilt from the truth profile (percent_* on 0-100). Rates are compared only where BOTH
                 exist; n_truth_ok, n_est_missing and n_compared are reported separately.
-  The raw low-minute baseline is a method like any other (method == "raw").
+  The raw low-minute baseline is scored the same way (method == "raw").
 GK-only stats (gk_*, goal_kicks*, xg_save, goals_prevented) are used for the GK group only.
 
 Also written: <tag>_paired.parquet, the mean per player-season difference in squared error (divided by the bin's
-truth variance, averaged over stats) of each method versus the reference "ridge", with a bootstrap 95% interval
-over player-seasons. Negative = better than the reference.
+truth variance, averaged over stats) of the raw baseline versus the ridge, with a bootstrap 95% interval over
+player-seasons. Positive = the raw baseline is worse than the ridge.
 
-Run everything from a notebook (takes hours for all 14 gender/group sets):
-    reconstruction_eval.run_evaluation(n_jobs=8)                       # all groups, genders and methods
-    reconstruction_eval.run_evaluation(groups=["GK"], genders=["female"], methods=["raw", "ridge"], tag="test")
+Run from notebook 02_evaluation:
+    reconstruction_eval.run_evaluation(n_jobs=8)                       # all groups and genders
+    reconstruction_eval.run_evaluation(groups=["GK"], genders=["female"], tag="test")
 """
 import time
 import warnings
@@ -33,7 +33,7 @@ import pandas as pd
 from joblib import Parallel, delayed
 from sklearn.model_selection import GroupKFold
 
-from low_minute_player_analysis import checkpoints, common, rate_rebuild, reconstruct_methods, temporal_methods
+from low_minute_player_analysis import checkpoints, common, rate_rebuild, ridge
 
 N_FOLDS = 5
 KEYS = ["player_id", "year"]
@@ -41,9 +41,9 @@ GK_ONLY_PREFIXES = ("gk_", "goal_kicks", "successful_goal_kicks")
 GK_ONLY = {"xg_save", "goals_prevented"}
 BIN_EDGES = [0, 375, 625, 750.1]
 BIN_LABELS = [250, 500, 750]
-REFERENCE = "ridge"      # the method every other method is compared with
+REFERENCE = "ridge"      # the raw baseline is compared with it
 N_BOOT = 300             # bootstrap resamples for the paired comparison
-METHODS = {**reconstruct_methods.METHODS, **temporal_methods.METHODS}
+METHODS = ridge.METHODS
 
 
 # ---------------------------------------------------------------- loading the data of one group
@@ -260,7 +260,7 @@ def run_one(gender, group, methods, specs):
 def run_evaluation(groups=None, genders=("female", "male"), methods=None, n_jobs=4, tag="results"):
     """Run the evaluation for every gender/group combination and save <tag>.parquet and <tag>_paired.parquet.
 
-    groups   position groups to run (default: all 7).      methods  method names (default: all 11).
+    groups   position groups to run (default: all 7).      methods  method names (default: raw and ridge).
     n_jobs   number of gender/group sets run in parallel.  tag      name of the output files in results/.
     Returns (scores, paired).
     """

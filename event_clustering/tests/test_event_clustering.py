@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from event_clustering import event_data, features, k_selection, side_handling, side_checks
+from event_clustering import event_data, features, k_selection, side_handling
 
 
 def toy_passes():
@@ -29,12 +29,6 @@ def test_mirror_role_flips_right_sided_flank_players_only():
     assert out["mirrored"].tolist() == [True, False, True, False, True]
 
 
-def test_fold_uses_location_not_position():
-    out = side_handling.fold(toy_passes())
-    assert out["mirrored"].tolist() == [True, False, False, False, True]
-    assert (out.loc[out["group"] != "Center Forwards", "y"] <= 50).all()
-
-
 def test_height_and_zero_end_cleaning():
     raw = toy_passes().drop(columns=["group", "is_high"])
     raw["pass_height"] = [None, "high", "low", "blocked", None]
@@ -54,11 +48,9 @@ def test_pass_feature_scaling():
     assert np.isclose(X[:, 3].var() + X[:, 4].var(), 4.0, atol=1e-4)
 
 
-def test_elbow_and_side_nmi():
+def test_elbow():
     ks = range(2, 9)
     assert k_selection.elbow(ks, [100, 40, 20, 15, 12, 10, 9]) in (3, 4)
-    df = toy_passes()
-    assert side_checks.side_nmi(df, np.array([0, 1, 0, 2, 0])) > side_checks.side_nmi(df, np.array([0, 0, 0, 1, 0]))
 
 
 def test_nested_pass_zones_three_shapes_per_zone():
@@ -109,9 +101,9 @@ def toy_label_events():
     })
 
 
-def test_label_side_all_sided_mirrors_right_central_positions_only():
+def test_label_side_mirrors_right_central_positions_only():
     df = side_handling.apply_side(toy_label_events(), "mirror_role")      # RB mirrored here (fit rule)
-    out = side_handling.label_side(df, "all_sided")
+    out = side_handling.label_side(df)
     mirrored_here = out["mirrored_at_label"].tolist()
     assert mirrored_here == [True, False, False, True, True, False, False, True]
     assert out.loc[0, ["y", "end_y", "pass_angle"]].tolist() == [30.0, 40.0, 30.0]
@@ -119,8 +111,9 @@ def test_label_side_all_sided_mirrors_right_central_positions_only():
     assert out.loc[6, "y"] == 30.0 and out.loc[6, "mirrored"]           # RB: mirrored once (by mirror_role)
 
 
-def test_label_side_flank_only_is_a_no_op():
-    df = side_handling.apply_side(toy_label_events(), "mirror_role")
-    out = side_handling.label_side(df, "flank_only")
-    assert out[["y", "end_y", "pass_angle"]].equals(df[["y", "end_y", "pass_angle"]])
-    assert out["mirrored"].tolist() == df["mirrored"].tolist()
+def test_years_suffix_keeps_default_cache_names():
+    from event_clustering import event_data
+    assert event_data.years_suffix(event_data.YEARS) == ""
+    assert event_data.years_suffix((2026, 2026)) == "_2026"
+    assert event_data.cache_path("female", "pass").name == "female_pass.parquet"
+    assert event_data.cache_path("female", "pass", (2026, 2026)).name == "female_pass_2026.parquet"

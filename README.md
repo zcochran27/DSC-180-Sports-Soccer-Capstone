@@ -1,68 +1,94 @@
-# Wyscout NCAA D1 soccer -> MotherDuck
+# NCAA D1 soccer player evaluation (Wyscout + MotherDuck)
 
-Loads Wyscout v3 data for NCAA D1 men's and women's soccer into a MotherDuck (DuckDB) database
-and rolls season stats up across competitions by year and term.
+Code for our DSC 180A capstone. It loads Wyscout v3 event and stat data for NCAA Division I men's and women's
+soccer into a MotherDuck (DuckDB) database, then builds player statistics that are easier to compare across
+teams and sample sizes: action values, context-adjusted counts, stabilized low-minute profiles, and expected pass
+and duel outcomes. Quarter 2 work builds on these: event clusters, player archetypes and one recruiting table per
+player-season.
 
-**Data scope: Fall seasons from 2021 on only (2021–2026, including the NCAA College Cups).** All 2017–2020
-seasons and every Spring season were removed on 2026-12-03 (a full pre-cleanup copy is in MotherDuck
-database `wyscout_dev_backup_20261203`), and `wyscout.load` now skips them (`wyscout.rollup.in_scope`).
-Saved results produced before that date (ratings tuning, the VAEP multi-season experiment, notebook
-outputs) were computed on the older data and have not been re-run.
+**Data scope:** Fall seasons from 2021 on (2021-2026, including the NCAA College Cups). Models are fit on Fall
+2021-2025 regular-season matches unless a README says otherwise.
 
-**Database schema:** [docs/SCHEMA.md](docs/SCHEMA.md) (diagrams of every table and how they join; renders on GitHub).
-For the interactive map, clone the repo and open `docs/schema_map.html` in a browser.
+**Database schema:** [docs/SCHEMA.md](docs/SCHEMA.md) has diagrams of every table and how they join (it renders on
+GitHub). For the interactive map, clone the repo and open `docs/schema_map.html` in a browser.
+`schema_docs/build.py` regenerates both from the live database.
 
-## Layout
-- `wyscout/api.py` - Wyscout API client (returns pandas DataFrames)
-- `wyscout/schema.sql` - idempotent DDL for schema `wyscout`
-- `wyscout/load.py` - loader that fetches in parallel and can be re-run without duplicating data
-- `wyscout/rollup.py` - cross-competition season rollup into `team_term_stats` / `player_term_stats`
-- `wyscout/derived.py` - engineered stats (np_xg, turnover/style shares, team-vs-opponent shares) added during the rollup; documented in `wyscout/DERIVED_STATS.md` and in `stat_formulas` (`origin = 'derived'`); `wyscout/STAT_GROUPS.md` lists every raw and engineered stat by functional group
-- `low_minute_player_analysis/` - everything for the low-minutes player work: rebuild a 900+ minute per-90 profile from a low-minute sample of any size up to 750 minutes. Everything is run from the notebooks; the `.py` files only hold functions
-  - data: `common.py` (database connection, position groups), `audit_counts.py`, `checkpoints.py` (truth + one training prefix per match played), `stat_groups.py`, `distribution_norm.py`
-  - methods: `reconstruct_methods.py` (raw, shrink, ridge, knn, OT), `temporal_methods.py` (Kalman, GRU); the final model is the ridge regression
-  - scoring and use: `rate_rebuild.py`, `reconstruction_eval.py`, `apply_model.py`, `notebook_helpers.py` (plots and tables); scores are written to `results/`
-  - `notebooks/` - `00_data_and_setup`, one notebook per method family (`01_minutes_shrinkage` ... `06_gru_sequence`), `07_method_comparison`, `08_use_final_model`
-  - `archive/` - earlier versions and their results, reference only (git-ignored)
-- `ratings/` - team rating systems (Elo variants, pi-ratings, Glicko, Dixon-Coles, ridge) with tuning, evaluation and comparison to published rankings; see `ratings/README.md`
-- `chance_origins/` - finds where every shot's attack started (7 origin categories), writes `wyscout.chances`, `wyscout.chance_events` and per-match chance stats (total + per 90) on the match stat tables; see `chance_origins/README.md`
-- `phases_of_play/` - labels every event with its phase of play (set play, direct, transition, finish, build-up, chaotic, plus the defending mirror), writes `wyscout.phases` and `wyscout.event_phases`, and builds team / player per-phase stats (`stats.py`)
-- `duel_outcome_prediction/` - expected outcome of every ground duel (P recover / stop / beat) from location, the phase of play before the duel and speed-of-play features, with expected vs actual per player-match and player-season; see `duel_outcome_prediction/README.md`
-- `pass_completion_prediction/` - completion probability / pass risk score for every open-play pass (geometry, type tags, phase before the pass, speed of play), with completions above expected per player-match and player-season; see `pass_completion_prediction/README.md`
-- `expected_outcome_stats/` - puts the pass and duel model outputs on the stat tables (player / team match stats and term rollups): expected vs actual completions, duel outcomes, completion over expected, pass risk; see `expected_outcome_stats/README.md`
-- `possession_team_strength_adjustment/` - Poisson rate model (+ v4 accuracy model) that adjusts per-match counts to 50% possession, an average opponent and a neutral venue; see its README
-- `gold_stats/` - the recruiting tool's final stats: context-adjusted (Poisson rate model, VAEP linear model) and minutes-adjusted (low-minute ridge) player-seasons in `wyscout.player_term_gold_stats`, match level in `wyscout.player_match_adjusted_stats`; see `gold_stats/README.md`
-- [`vaep/`](vaep/README.md) - converts Wyscout events into actions, estimates scoring and conceding probabilities, and computes action values from their changes.
-- `schema_docs/` - regenerates `docs/SCHEMA.md` and `docs/schema_map.html` from the live database (`build.build(con)`)
+## Quarter 1 components
+
+The Quarter 1 submission covers the method adaptations and evaluations below, one per section of the Q1 report.
+Every folder has a README with setup, how to run, results and what it writes to MotherDuck.
+
+| Component | Report | Folders |
+|---|---|---|
+| Data loading and season rollup (shared data infrastructure) | 1.2 | [`wyscout/`](wyscout/README.md), [`schema_docs/`](schema_docs/build.py) |
+| Action valuation (VAEP) | 2.1 | [`vaep/`](vaep/README.md) |
+| Context adjustment: possession normalization and player-match context model | 2.2.1, 2.2.3 | [`possession_team_strength_adjustment/`](possession_team_strength_adjustment/README.md) |
+| Context adjustment: team strength ratings (Elo) | 2.2.2 | [`ratings/`](ratings/README.md) |
+| Low-minute stabilization | 2.3 | [`low_minute_player_analysis/`](low_minute_player_analysis/README.md) |
+| Expected pass and duel outcomes | 2.4 | [`pass_completion_prediction/`](pass_completion_prediction/README.md), [`duel_outcome_prediction/`](duel_outcome_prediction/README.md); [`expected_outcome_stats/`](expected_outcome_stats/README.md) rolls the predictions up onto the stat tables |
+
+## Quarter 2 work
+
+These folders contain exploratory and integration work for Quarter 2. Some already supply inputs to the Quarter 1
+studies (the phase-of-play labels are features of the pass and duel models and split VAEP by phase); their broader
+use in player profiling, recruiting and game planning will be developed in Quarter 2.
+
+| Work | Folders |
+|---|---|
+| Phases of play: every event labelled with its phase, plus team and player phase stats | [`phases_of_play/`](phases_of_play/README.md) |
+| Chance origins: where each shot's attack started, plus per-match chance stats | [`chance_origins/`](chance_origins/README.md) |
+| Event clustering: shots, passes, aerial and ground duels grouped into event types per position group | [`event_clustering/`](event_clustering/README.md) |
+| Player archetypes: offense / defense / passing archetypes from the event clusters | [`player_archetypes/`](player_archetypes/README.md) |
+| Recruiting table: every adjustment applied per player-season | [`gold_stats/`](gold_stats/README.md) |
 
 ## Setup
+
+Python 3.12. From the repo root:
+
+    python -m venv .venv
+    .venv\Scripts\activate            # Windows; on macOS / Linux: source .venv/bin/activate
     pip install -r requirements.txt
-    cp .env.example .env    # then fill in your credentials
+    cp .env.example .env              # then fill in the values below
 
-## Run (from the repo root)
-    python -m wyscout.load --stages dims rosters matches match-data season-stats check
-    python -m wyscout.rollup --scope both     # after season-stats; add --include-friendlies if wanted
+| `.env` variable | Used for |
+|---|---|
+| `API_USERNAME`, `API_PASSWORD` | Wyscout API (only needed to load data) |
+| `MOTHERDUCK_TOKEN` | MotherDuck connection |
+| `MOTHERDUCK_DB` | database name (default `wyscout_dev`) |
 
-Loads are resumable via the `ingest_log` table; `--force` re-fetches, `--season-ids` / `--team-id` limit scope.
+Keep `duckdb<2` (pinned in `requirements.txt`): MotherDuck does not support DuckDB 2.x yet. Run every command and
+notebook from the repo root (the notebooks find the root themselves), so the folders import as packages.
 
-## Small-sample analysis
-Open the notebooks in `low_minute_player_analysis/notebooks/` and run them top to bottom. They read the saved files in `results/`.
-- `00_data_and_setup` - set `BUILD_DATA = True` to rebuild the truth and prefix files from the database (`checkpoints.build_and_save_data`).
-- `07_method_comparison` - set `RUN_EVALUATION = True` to re-run every method on every group (`reconstruction_eval.run_evaluation`, takes hours).
-- `08_use_final_model` - fit the final model and apply it to real low-minute players.
-Keep `duckdb<2`: MotherDuck does not support DuckDB 2.x yet.
+## Loading the Wyscout data
 
-## Team ratings
-Open the notebooks in `ratings/notebooks/` (see `ratings/README.md`): tuning, held-out evaluation, team comparison, validation against published rankings, and the Elo export.
+    python -m wyscout.load --stages dims,rosters,matches,match-data,season-stats,check
+    python -m wyscout.rollup --scope both
 
-## VAEP action valuation
+The load is resumable (every fetch is logged in `wyscout.ingest_log`); `--force` refetches and
+`--season-ids` / `--team-id` limit the scope. See [`wyscout/README.md`](wyscout/README.md) for what each stage
+writes and how the rollup combines competitions.
 
-The [VAEP README](vaep/README.md) covers the final men's and women's 3/10 models, the Fall 2025 holdout, and event-level Parquet exports. The [evaluation notebook](vaep/notebooks/03_final_310_evaluation.ipynb) and [event review](vaep/notebooks/04_final_310_event_review.ipynb) read saved runs.
+## Run order
+
+Each step reads what the steps before it wrote. Steps 3, 4, 9 and 10 are Quarter 2 work; step 3 is also needed
+by the Quarter 1 pass, duel and VAEP phase stats. Notebooks keep slow steps and database writes behind
+`RUN_` / `WRITE_` switches that are off by default.
+
+1. `wyscout/`: load and roll up (above).
+2. `ratings/`: tune and evaluate Elo; `05_export_elo` writes pre-match Elo to `wyscout.matches`.
+3. `phases_of_play/`: `notebooks/run_phases.ipynb` labels every event and builds the phase stats.
+4. `chance_origins/`: `notebooks/chance_origins.ipynb` writes the chance tables and per-match chance stats.
+5. `pass_completion_prediction/`, `duel_outcome_prediction/`: fit the models and write the probability tables;
+   then `expected_outcome_stats/` puts them on the match and term stat tables.
+6. `vaep/`: download the event snapshot, train per gender, value every event and write the VAEP tables.
+7. `possession_team_strength_adjustment/`: notebooks 00-03 (count model, accuracy model, fixed 50/50 comparison).
+8. `low_minute_player_analysis/`: notebooks 00-02 (ridge vs raw per 90).
+9. `event_clustering/`: `notebooks/clusters.ipynb` writes `wyscout.event_clusters`; then `player_archetypes/`.
+10. `gold_stats/`: notebooks 00-03 build and write the recruiting tables.
+
+Tests: `python -m pytest <folder>/tests` for the folders that have a `tests/` folder, `python -m pytest ratings`,
+and `python -m unittest discover -s vaep/tests -t .` for VAEP.
 
 ## AI Use Statement
 
 We used AI tools to help organize our Quarter 1 repository, implement and debug parts of the code, and draft documentation. For example, AI helped organize the VAEP pipeline into modules for event preprocessing, model training, and action valuation. It also helped us write checks for how action values join back to the original Wyscout events. Our team made the study design decisions, including which matches to include, which models and action windows to compare, and how to evaluate performance on held-out matches. We reviewed and tested the AI-assisted code and drew our own conclusions from the results.
-
-## Quarter 1 Submission Note
-
-The Quarter 1 submission covers the method adaptations and evaluations in ratings/, low_minute_player_analysis/, possession_team_strength_adjustment/, vaep/, pass_completion_prediction/, and duel_outcome_prediction/. The expected_outcome_stats/ module rolls up the pass and duel predictions, and wyscout/ and schema_docs/ provide shared data infrastructure. The remaining analysis folders—`chance_origins/`, phases_of_play/, event_clustering/, player_archetypes/, and gold_stats/—contain exploratory and integration work for Quarter 2. Some already supply inputs to the Quarter 1 studies, while their broader use in player profiling, recruiting, and game planning will be developed in Quarter 2.

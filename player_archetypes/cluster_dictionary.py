@@ -85,7 +85,7 @@ def place(x, y):
 
 
 def aerial_place(x, y):
-    """Aerial duel location (user wording 2026-11-21): own third -> own box, final third -> opposition's box."""
+    """Aerial duel location: own third -> own box, final third -> opposition's box."""
     text = place(x, y)
     for old, new in [("own third", "own box"), ("final third", "opposition's box"),
                      ("opponent box", "opposition's box")]:
@@ -93,7 +93,7 @@ def aerial_place(x, y):
     return text
 
 
-# Hand-written definitions from looking at the cluster pictures (user, 2026-11-21, women's pictures).
+# Hand-written definitions from looking at the cluster pictures (the women's pictures).
 # Key: (position group, column). They replace the automatic text in the "definition" column; the automatic
 # text stays in "auto_definition". Left = the player's own touchline (right-sided players are mirrored).
 LABELS = {
@@ -136,7 +136,7 @@ LABELS = {
     ("Attacking Midfielders", "pass:z3s0"): "right channel: forward progressive passes down the right flank",
     ("Attacking Midfielders", "pass:z3s1"): "right channel: switches into the central zone",
     ("Attacking Midfielders", "pass:z3s2"): "right channel: backward passes",
-    # Wingers: side independent (user) - own flank = the winger's side, weak side = the other side.
+    # Wingers: side independent - own flank = the winger's side, weak side = the other side.
     ("Wingers", "pass:z0s0"): "attacking half, own flank: switches to the weak side",
     ("Wingers", "pass:z0s1"): "attacking half, own flank: passes backward",
     ("Wingers", "pass:z0s2"): "attacking half, own flank: passes down the line",
@@ -165,7 +165,7 @@ LABELS = {
 
 
 def side_words(text):
-    """Left / right -> strong / weak side (user, 2026-11-21), for groups where every player is sided and
+    """Left / right -> strong / weak side, for groups where every player is sided and
     mirrored onto the left: strong side = the player's own flank, weak side = the other flank."""
     for old, new in [("across to the left", "across to the strong side"),
                      ("across to the right", "across to the weak side"),
@@ -175,7 +175,7 @@ def side_words(text):
     return text
 
 
-# Duel zones (user, 2026-11-27): the same 16 frozen zones for every group, so one set of definitions.
+# Duel zones: the same 16 frozen zones for every group, so one set of definitions.
 # Defensive duels as given; offensive duels = the same zone with left / right and defending / attacking flipped
 # and "pressing" -> "building out of the back" (offensive duels sit in the defender's frame). The corners of the
 # box (c5 / c6) are hard areas to defend = key zones. Outside backs / wingers get strong / weak side (side_words).
@@ -215,7 +215,7 @@ DUEL_LABELS = {
 }
 
 
-# Pass style of every pass cluster, read off the definitions above (user, 2026-11-21: describe the archetypes by
+# Pass style of every pass cluster, read off the definitions above (the archetypes are described by
 # backward vs progressive passing, flank vs central, switches and crosses - using OUR pass clusters, no new
 # features). Words per cluster: direction (prog / back / side), lane (flank / central), and optional switch / cross.
 # Central Midfielders have no hand definitions yet: their tags come from the measured direction (>= 60%) and

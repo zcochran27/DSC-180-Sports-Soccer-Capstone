@@ -1,6 +1,6 @@
 """Compare our team rankings with the United Soccer Coaches Top 25 (saved in ratings/reference/).
 
-From a notebook:   table, summary = compare("male", "elo_xg")
+From a notebook:   table, summary = compare("male", "elo_sqrt")
 
 Our ratings only use matches through the poll's record date (2026-10-25), so the model knows
 the same things the coaches did. The poll comes from SoccerWire's copy of the United Soccer
@@ -12,7 +12,7 @@ import pandas as pd
 from scipy.stats import kendalltau, spearmanr
 
 from ratings.data import load_matches
-from ratings.matchup import fit_final, rankings
+from ratings.matchup import fit_model, rankings
 
 POLL_PATH = Path(__file__).parent / "reference" / "coaches_poll_2026.csv"
 AS_OF = pd.Timestamp("2026-10-25 23:59")
@@ -24,7 +24,7 @@ def compare(gender, model_name, matches=None):
     matches = load_matches(gender) if matches is None else matches
     matches = matches[matches["date"] <= AS_OF].reset_index(drop=True)
 
-    model, _, _ = fit_final(gender, model_name, matches)
+    model, _, _ = fit_model(gender, model_name, matches)
     year = int(matches["year"].max())
     ours = rankings(model, matches, {}, year)  # every team that played this season, strongest first
     ours["model_rank"] = range(1, len(ours) + 1)

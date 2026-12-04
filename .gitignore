@@ -11,3 +11,6 @@ venv/
 # earlier versions of the low-minute analysis, kept locally for reference only
 archive/
 results/
+
+# local report-figure scratch
+Claude outputs/

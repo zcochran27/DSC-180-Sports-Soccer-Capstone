@@ -10,7 +10,7 @@ Outputs in results/<gender>/ (results/<gender>_sample/ for a sample run):
     player_season_duel_xstats.parquet    per player-season sums + rates
     evaluation/ablation.csv, calibration.csv, rates_by_<col>.csv, feature_importance.csv
     models/fold_<k>.txt (+ .json)        LightGBM boosters of the cross-fit
-Nothing is written to MotherDuck here (user: parquet first, MotherDuck after sign-off).
+Nothing is written to MotherDuck here (store.py writes the probabilities after the checks are reviewed).
 """
 import time
 

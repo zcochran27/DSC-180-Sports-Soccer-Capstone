@@ -100,8 +100,7 @@ def parse_season(name: str, start, end) -> dict:
 def in_scope(parsed: dict) -> bool:
     """True if a parsed season is kept in the database: Fall terms from FIRST_YEAR on.
 
-    Pre-2021 and Spring seasons were removed from wyscout_dev on 2026-12-03 (backup:
-    wyscout_dev_backup_20261203) and the loader skips them, so they are never re-ingested.
+    Pre-2021 and Spring seasons are out of scope: the loader skips them, so they are never ingested.
     """
     return parsed["year"] is not None and parsed["year"] >= FIRST_YEAR and parsed["term"] in KEEP_TERMS
 

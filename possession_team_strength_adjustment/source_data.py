@@ -1,8 +1,8 @@
 """Read-only export from the source database into the local player-match tables (notebook 00).
 
 export_fresh_data() pulls the fixtures and player-match rows, rebuilds pre-match Elo locally, cleans
-the rows (data.clean) and saves results/v2/player_match_{gender}.parquet with a manifest. Raw exports
-and an audit file go to results/v2/source_exports/.
+the rows (data.clean) and saves results/tables/player_match_{gender}.parquet with a manifest. Raw exports
+and an audit file go to results/tables/source_exports/.
 """
 import contextlib
 from datetime import datetime, timezone
@@ -36,7 +36,7 @@ def connect_source():
     token = os.getenv("MOTHERDUCK_TOKEN")
     if not token:
         raise RuntimeError("No configured source credential")
-    cache = data.RESULTS_DIR / "v2" / "duckdb_extensions"
+    cache = data.RESULTS_DIR / "tables" / "duckdb_extensions"
     cache.mkdir(parents=True, exist_ok=True)
     # Do not put the secret into a connection URL or log it in exceptions.
     previous = os.environ.get("motherduck_token")
@@ -70,7 +70,7 @@ def extract_gender(con, gender, stats=STATS):
                                "player_gender_mismatch_rows": int((raw.player_record_gender.notna()
                                                                     & raw.gender.ne(raw.player_record_gender)).sum())}
     digest = frame_fingerprint(raw)[:12]
-    export = data.RESULTS_DIR / "v2" / "source_exports" / f"{gender}_{digest}"
+    export = data.RESULTS_DIR / "tables" / "source_exports" / f"{gender}_{digest}"
     export.mkdir(parents=True, exist_ok=True)
     raw.to_parquet(export / "raw_player_matches.parquet", index=False)
     matches.to_parquet(export / "rating_fixtures.parquet", index=False)
@@ -91,8 +91,8 @@ def extract_gender(con, gender, stats=STATS):
 
 
 def export_fresh_data(genders=("female", "male"), stats=STATS):
-    """Export and save each gender. stats: the stat columns to export (default STATS; add
-    stats.CHANCE_STATS for the chance stats). Returns 0 on success, 1 on failure (driver details suppressed)."""
+    """Export and save each gender. stats: the stat columns to export (default STATS).
+    Returns 0 on success, 1 on failure (driver details suppressed)."""
     stage = "connect"
     try:
         with contextlib.redirect_stderr(io.StringIO()):

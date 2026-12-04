@@ -9,7 +9,7 @@ Tables (schema wyscout)
   team_season_phase_stats       season_id, team_id, phase, side            sums + recomputed % / rates / shares
   player_season_phase_stats     season_id, player_id, team_id, phase, side
 
-Conventions (decided by the user, 2026-11-30)
+Conventions
   - phase = the in-possession label; phase_name = what the team itself was doing (side 'out' -> mirror, e.g.
     finish / out -> low_block). side is from the team's (player's) own view: 'in' = had the ball.
   - Rows / phases with no team in possession (contested duels, loose balls Wyscout left outside any possession)

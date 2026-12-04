@@ -1,4 +1,4 @@
-"""Settings for the duel outcome model. Every choice the user made is marked (user); the rest are my defaults."""
+"""Settings for the duel outcome model."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -11,32 +11,29 @@ GENDERS = ["female", "male"]
 # Outcome classes (defender's row, recovered > stopped > beat), same order as duel_zones.CLASS_NAMES.
 CLASSES = ["beat", "recovered", "stopped"]
 
-# Speed of play (user): 30 s / 60 s look-back windows, events strictly before the duel time.
+# Speed of play: 30 s / 60 s look-back windows, events strictly before the duel time.
 SOP_WINDOWS = (30, 60)
 SOP_ALL = ["n_events_30s", "delta_x_30s", "dist_30s", "n_events_60s", "delta_x_60s", "dist_60s",
            "n_events_ratio_30v60", "dist_ratio_30v60", "delta_x_diff_30v60"]
-SOP_CHOSEN = ["dist_30s", "dist_ratio_30v60", "delta_x_30s"]     # one per PCA component (user)
+SOP_CHOSEN = ["dist_30s", "dist_ratio_30v60", "delta_x_30s"]     # one per PCA component
 METRES_X, METRES_Y = 1.05, 0.68      # Wyscout 0-100 -> metres on a 105 x 68 pitch
 
-# Phase before the duel (user): phase label of the last event before the duel, plus which team had the ball
+# Phase before the duel: phase label of the last event before the duel, plus which team had the ball
 # from the attacker's side ('att' = the attacker's team was in possession, 'def', 'none').
 PHASES = ["set_play", "direct", "transition", "finish", "build_up", "chaotic"]
 PHASE_BEFORE_LEVELS = [f"{p}_{s}" for p in PHASES for s in ("att", "def")] + ["chaotic_none", "none"]
 
-# Attacker's duel type (user, 2026-12-02, after dribbles came out badly mis-predicted without it).
+# Attacker's duel type (without it, dribbles are badly mis-predicted).
 DUEL_TYPES = ["offensive_duel", "dribble", "none"]     # 'none' = no attacker row in the pair
 
-# Features (user): x, y + phase before + 3 SOP features + duel type.
+# Features: x, y + phase before + 3 SOP features + duel type.
 LOCATION = ["x", "y"]                # defender's frame, 120 x 80 (own goal at x = 0), like duel_zones
 FEATURES = LOCATION + ["phase_before"] + SOP_CHOSEN + ["att_duel_type"]
 CATEGORICAL = {"phase_before": PHASE_BEFORE_LEVELS, "att_duel_type": DUEL_TYPES}
 
-# Ablation: feature sets compared on the held-out test matches.
+# Compared on the held-out test matches, next to the base rates: the location-only baseline and the full model.
 FEATURE_SETS = {
     "xy": LOCATION,
-    "xy_phase": LOCATION + ["phase_before"],
-    "xy_sop": LOCATION + SOP_CHOSEN,
-    "all_no_type": LOCATION + ["phase_before"] + SOP_CHOSEN,     # the first full run's model
     "all": FEATURES,
 }
 
