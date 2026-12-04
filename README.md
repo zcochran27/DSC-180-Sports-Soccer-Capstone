@@ -34,7 +34,6 @@ For the interactive map, clone the repo and open `docs/schema_map.html` in a bro
 - `gold_stats/` - the recruiting tool's final stats: context-adjusted (Poisson rate model, VAEP linear model) and minutes-adjusted (low-minute ridge) player-seasons in `wyscout.player_term_gold_stats`, match level in `wyscout.player_match_adjusted_stats`; see `gold_stats/README.md`
 - [`vaep/`](vaep/README.md) - converts Wyscout events into actions, estimates scoring and conceding probabilities, and computes action values from their changes.
 - `schema_docs/` - regenerates `docs/SCHEMA.md` and `docs/schema_map.html` from the live database (`build.build(con)`)
-- `possession_analysis/` - fixed 50/50, learned-exponent and context-model possession adjustments, with chronological evaluation and a notebook; see `possession_analysis/README.md`
 
 ## Setup
     pip install -r requirements.txt
@@ -55,10 +54,6 @@ Keep `duckdb<2`: MotherDuck does not support DuckDB 2.x yet.
 
 ## Team ratings
 Open the notebooks in `ratings/notebooks/` (see `ratings/README.md`): tuning, held-out evaluation, team comparison, validation against published rankings, and the Elo export.
-
-## Possession adjustment
-    python -m possession_analysis.normalize --gender female --year 2025
-Then open `possession_analysis/notebooks/01_possession_normalization.ipynb`.
 
 ## VAEP action valuation
 

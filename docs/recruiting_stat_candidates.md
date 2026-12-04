@@ -12,7 +12,7 @@ Tiers: **★ core** (on every player card) · **◆ ours** (built in this repo) 
 | Minutes, matches, `percent_starter_rate` | raw / derived | ★ | How much to trust the numbers |
 | Position group (from events) | archetypes / low-minute | ★ | Only compare within a position |
 | Offense / defense / passing archetype labels | `player_archetypes` | ◆ | "Same kind of player" filter; supports "find similar players" |
-| Team strength (Elo or attack/defense rating) | `ratings`, `team_attack_defense_ratings` | ○ | Separates good players from good teams |
+| Team strength (Elo or attack/defense rating) | `ratings` | ○ | Separates good players from good teams |
 | `ratio_minutes_per_appearance`, `percent_sub_off_rate` | derived | ○ | Finishes matches vs. role player |
 
 ## 2. Shooting / finishing
@@ -68,7 +68,7 @@ Tiers: **★ core** (on every player card) · **◆ ours** (built in this repo) 
 | `percent_xduel_def_won_above_expected` | ◆★ | Best single 1v1 defending number |
 | `percent_xduel_def_recovered_above_expected` vs `stopped` | ◆ | Wins ball vs. only stops progress |
 | `average_xduel_def_beaten` (+ `opp_chance_missed_def_duels`) | ◆ | Lost duels leading to chances against |
-| `average_interceptions` (possession/strength-adjusted) | ★ | Adjusted in `player_stat_normalization` |
+| `average_interceptions` (possession/strength-adjusted) | ★ | Adjusted in `gold_stats` (Poisson rate model) |
 | `average_defensive_duels` (adjusted) | ★ | |
 | `percent_aerial_duels_won`, `average_aerial_duels_won` | ★ | CBs and strikers |
 | `average_shots_blocked`, `average_clearances` | ○ | Team-style dependent |
