@@ -5,7 +5,7 @@ One row per event, sorted by match, period, time and event id, with:
   - ts: match_timestamp in seconds
   - possession_team_id: the team that owns the event's possession (wyscout.possessions)
   - is_shot_after_corner / _free_kick / _throw_in, is_loss, is_shot_assist: from the type_secondary tags
-  - is_turnover: the same rule the old event pipeline used (extractEvents)
+  - is_turnover: the same rule as the earlier event pipeline (extractEvents)
   - end_x / end_y: pass end, else carry end
 
 Coordinates stay on Wyscout's 0-100 scale like the rest of the project. The shoot-out period 'P' is dropped.
@@ -42,13 +42,13 @@ WHERE e.match_id IN (SELECT UNNEST(?)) AND e.period <> 'P'
 ORDER BY e.match_id, period_order, ts, e.event_id
 """
 
-# Event types the old pipeline counted as a giveaway when they carry the 'loss' tag.
+# Event types the earlier event pipeline counted as a giveaway when they carry the 'loss' tag.
 LOSS_TYPES = {"pass", "touch", "goal_kick", "throw_in", "clearance"}
 
 
 def add_turnover_flag(events):
     """is_turnover: a lost pass / touch / goal kick / throw-in / clearance, or a lost offensive duel or dribble
-    (lost = 'loss' tag or possession not kept). Same rule as the old extractEvents."""
+    (lost = 'loss' tag or possession not kept). Same rule as the earlier extractEvents."""
     loss = events["is_loss"].fillna(False).astype(bool)
     off_duel = events["ground_duel_duel_type"].isin(["offensive_duel", "dribble"])
     not_kept = events["ground_duel_kept_possession"].eq(False)

@@ -1,6 +1,6 @@
 """Chance-origin detection: for every shot and own goal, find the event that started the attack.
 
-Port of the old possession-centric chance_origins.py (OriginFinder) to plain functions on our
+Port of the team's earlier possession-centric chance-origin code (OriginFinder) to plain functions on our
 wyscout.events columns (see event_data.py). Same rules, windows and seven categories:
 
     corner, free_kick, throw_in       attacking-team restarts
@@ -19,11 +19,11 @@ Steps for one match (detect_match):
   5. The best shot of the chain (a goal first, else the highest xG) is the chance's shot and quality.
   6. Own goals are credited to the team that benefits, using its latest possession.
 
-Fixes compared with the old code (each has a test in tests/test_chance_origins.py):
+Fixes compared with the earlier code (each has a test in tests/test_chance_origins.py):
   - own goals go through the full find_origin (incl. the rebound walk), not only possession_origin;
   - when a possession opens with a duel (two rows share one event_num), the attacking team's row is used;
     a tick counts as a real event if ANY of its rows is one (not only the first row);
-  - the best-shot key works with numpy / pandas booleans (the old `is True` test missed them);
+  - the best-shot key works with numpy / pandas booleans (an `is True` test misses them);
   - an interception's related_event_id is only used if it points to an OPPONENT pass (Wyscout sometimes links
     the intercepting team's next pass, which made our own pass the origin and charged nobody);
   - lookups use per-match dicts and sorted lists instead of filtering the whole table each time.
@@ -135,7 +135,7 @@ def event_at(ctx, period, event_num, prefer_team=None):
 
 def prev_meaningful_event(ctx, period, min_event_num):
     """Walk back from min_event_num to the first tick with a real event (not an interruption / offside /
-    fair-play row). A tick counts if any of its rows is real (fix: the old code only looked at the first row)."""
+    fair-play row). A tick counts if any of its rows is real (not only the first row)."""
     num = min_event_num - 1
     while num >= 1:
         for row in ctx["by_num"].get((period, num), []):
