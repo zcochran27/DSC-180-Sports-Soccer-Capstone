@@ -1,7 +1,7 @@
 """Fit a rating model on all matches, rank the teams, and compare any two opponents.
 
 From a notebook:
-    model, mapper, matches = fit_final("male", "elo_sqrt")
+    model, mapper, matches = fit_model("male")
     names = team_names()
     rankings(model, matches, names).head(15)
     predict_matchup(model, mapper, home_team_id, away_team_id, neutral=False)
@@ -22,7 +22,7 @@ Fixture = namedtuple("Fixture", "date home away")
 AVERAGE_TEAM = -1
 
 
-def fit_final(gender, model_name="dixon_coles_xg", matches=None):
+def fit_model(gender, model_name="elo_sqrt", matches=None):
     """Run the model through every match. Returns (model, mapper, matches).
 
     The mapper is fit on the model's gaps for every season after the first (the burn-in season).

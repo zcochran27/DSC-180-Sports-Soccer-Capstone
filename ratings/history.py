@@ -6,7 +6,7 @@ Published rankings (saved in ratings/reference/): Shortlistr Team Strength (2023
 Soccer Coaches polls (Week 11, the last regular-season poll, and the Final poll after the
 tournament; 2026 only has Week 10) and the 2026 NCAA RPI.
 
-Each model goes through all matches once. We save its team strengths on the date of each
+The model goes through all matches once. We save its team strengths on the date of each
 published ranking, so the model only uses games that had been played by then.
 """
 from pathlib import Path
@@ -16,7 +16,6 @@ from scipy.stats import kendalltau, spearmanr
 
 from ratings.compare_rpi import match_teams
 from ratings.data import connect, load_matches
-from ratings.evaluate import default_models, evaluate
 from ratings import base
 from ratings.matchup import strength
 from ratings.specs import SPECS, build
@@ -85,7 +84,6 @@ def strengths_on_each_date(model_name, matches, snapshots):
         if match.year != last_year:
             base.start_season(model, match.year)
             last_year = match.year
-        base.gap(model, match)   # some models need to see the gap before the update
         base.update(model, match)
 
     for date, key, year in waiting:   # dates after the last match
@@ -130,28 +128,6 @@ def match_schools_by_year(refs, matches, con):
     return school_ids
 
 
-def make_ensembles(all_strengths, matches):
-    """Combine models into two extra "models": a weighted blend and a plain average.
-
-    Strengths are standardised within each snapshot first. Blend weights come from the
-    ensemble fit in ratings.evaluate.
-    """
-    _, predictions, _, _ = evaluate(matches, default_models("male"), return_preds=True)
-    weights = {name: w for name, w in predictions["ensemble_ols"].attrs["coef"].items()
-               if name in all_strengths}
-    print("ensemble weights:", {name: round(float(w), 3) for name, w in weights.items()})
-
-    ensembles = {"ensemble_ols": {}, "ensemble_mean": {}}
-    snapshot_keys = next(iter(all_strengths.values())).keys()
-    for key in snapshot_keys:
-        table = pd.DataFrame({name: snaps[key].set_index("team_id")["strength"]
-                              for name, snaps in all_strengths.items()})
-        z = (table - table.mean()) / table.std()
-        blend = (z[list(weights)] * pd.Series(weights)).sum(axis=1)
-        ensembles["ensemble_ols"][key] = pd.DataFrame({"team_id": z.index, "strength": blend.values})
-        ensembles["ensemble_mean"][key] = pd.DataFrame({"team_id": z.index, "strength": z.mean(axis=1).values})
-    return ensembles
-
 
 def run(models=None, min_year=2021):
     matches = load_matches("male")
@@ -163,8 +139,6 @@ def run(models=None, min_year=2021):
     for name in models or list(SPECS):
         print("rating", name, flush=True)
         all_strengths[name] = strengths_on_each_date(name, matches, snapshots)
-    if len(all_strengths) > 1:
-        all_strengths.update(make_ensembles(all_strengths, matches))
 
     rows = []
     for model_name, snaps in all_strengths.items():

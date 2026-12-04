@@ -1,4 +1,4 @@
-"""Random-search hyperparameter tuning for every rating model.
+"""Random-search tuning of the Elo settings (k, home advantage, season carry-over).
 
 How a setting is judged (the test season is never touched):
     1. Rate all matches up to and including the validation season, one at a time in date order.
@@ -9,7 +9,7 @@ How a setting is judged (the test season is never touched):
 The best settings per gender are saved to ratings/best_params.json.
 
 From a notebook:
-    tune.run_tuning(["male", "female"])          # all models (takes a while); saves best_params.json
+    tune.run_tuning(["male", "female"])          # takes a while; saves best_params.json
     tune.load_best("male")                       # read the saved settings
 """
 import json
@@ -20,7 +20,7 @@ import pandas as pd
 
 from ratings import base
 from ratings.data import load_matches
-from ratings.specs import BATCH, SPECS, build
+from ratings.specs import SPECS, build
 
 PARAMS_PATH = Path(__file__).with_name("best_params.json")
 
@@ -42,8 +42,6 @@ def split_seasons(matches, test_seasons):
 def validation_log_loss(name, params, matches, fit_years, validation_year):
     """Log loss on the validation season for one model with one set of parameters."""
     model = build(name, params)
-    if name in BATCH:
-        model["refit_days"] = 28   # refit less often so the search stays fast
     predictions = base.walk_forward(model, matches)
     fit_rows = predictions[predictions["year"].isin(fit_years)]
     validation_rows = predictions[predictions["year"] == validation_year]
@@ -68,17 +66,14 @@ def sample_params(space, n, rng):
     return chosen
 
 
-def tune(gender, test_seasons=1, n_online=40, n_batch=8, seed=0, only=None):
-    """Random search for every model. Returns {model: {"params": ..., "val_log_loss": ...}}."""
+def tune(gender, test_seasons=1, n_tries=40, seed=0):
+    """Random search for each model in SPECS. Returns {model: {"params": ..., "val_log_loss": ...}}."""
     all_matches = load_matches(gender)
     fit_years, validation_year, matches = split_seasons(all_matches, test_seasons)
     rng = random.Random(seed)
     best = {}
     log = []
     for name, (_, _, space) in SPECS.items():
-        if only and name not in only:
-            continue
-        n_tries = n_batch if name in BATCH else n_online
         results = []
         for params in sample_params(space, n_tries, rng):
             loss = validation_log_loss(name, params, matches, fit_years, validation_year)
@@ -101,15 +96,14 @@ def load_best(gender):
     return {}
 
 
-def run_tuning(genders=("male", "female"), test_seasons=1, n_online=40, n_batch=8, only=None):
-    """Tune every model for each gender and save the best settings to best_params.json.
+def run_tuning(genders=("male", "female"), test_seasons=1, n_tries=40):
+    """Tune the model for each gender and save the best settings to best_params.json.
 
-    n_online  settings to try for each Elo / Pi / Glicko model.   n_batch  settings for each batch model.
-    only      list of model names to tune (default: all; other models keep their saved settings).
+    n_tries  number of random settings to try.
     """
     saved = json.loads(PARAMS_PATH.read_text()) if PARAMS_PATH.exists() else {}
     for gender in genders:
-        new_results = tune(gender, test_seasons, n_online, n_batch, only=only)
+        new_results = tune(gender, test_seasons, n_tries)
         saved[gender] = {**saved.get(gender, {}), **new_results}
         PARAMS_PATH.write_text(json.dumps(saved, indent=2))
     return saved
