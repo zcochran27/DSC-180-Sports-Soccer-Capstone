@@ -32,6 +32,20 @@ Per position group g, for player i in match m:
 - Adjustment factor `f = clip(exp(-b_g' x), 0.5, 2)`, adjusted count = f x raw count. f = 1 when the
   context is invalid or outside the training range, or the group has too little data.
 
+## v4: total + accuracy (`accuracy_model.py`, notebook 02)
+In v3 every count is fitted on its own, so a part (successful passes) is then capped at its whole (passes).
+v4 keeps the v3 Poisson rate model for every total. For each pair in `stats.ACCURACY_PAIRS` it fits
+an accuracy model instead:
+- `successes ~ Binomial(attempts, p)` and `logit p = a_g + c_g' x`, using the same context features and candidate
+  settings as the count model, picked on validation by binomial deviance.
+- Adjustment on the odds scale: `r = clip(exp(-c_g' x), 0.5, 2)` and `p_adj = p r / (p r + 1 - p)`, which stays in [0,1]
+  and leaves 0% / 100% games unchanged. Then `part_adj = whole_adj x p_adj`, so no cap is needed.
+- Shots chain: shots -> shots_on_target -> goals (goals per shot on target). Raw rows with goals >
+  shots_on_target (about 0.2% of goal games) get `goals_adj = NaN`. head_shots, penalties and successful_penalties
+  stay as in v3.
+- Evaluation: raw vs v3 vs v4 for accuracy (binomial deviance, context link, split-half) and for the
+  successful count (the v3 checks). Results go to `results/v4_accuracy/<gender>/`. v3 is unchanged.
+
 ## Evaluation (`within_season.py`, test fold, model vs raw)
 Odd games predict even games (same profile estimator and shared context model for raw and adjusted); split-half
 reliability; game-to-game variability per player-season; within-player-season link of per-90 to
@@ -44,13 +58,17 @@ possession and opponent Elo; possession and opponent swings; safety checks. All 
    results go to `results/v3_within_season/<gender>/<stat>/`, and every raw and adjusted value
    (`<stat>`, `<stat>_adj`) for each player-match 2021-2025 to
    `results/v3_within_season/<gender>/adjusted_player_match.parquet`.
-3. Tests: `python -m pytest possession_team_strength_adjustment/tests`.
+3. `notebooks/02_accuracy_model.ipynb` (after 01): set `RUN_FITS = True` to fit and evaluate v4
+   (`within_season.run_all_v4`). The table goes to `results/v4_accuracy/<gender>/adjusted_player_match.parquet` and
+   adds `<part>_acc` / `<part>_acc_adj`.
+4. Tests: `python -m pytest possession_team_strength_adjustment/tests`.
 
 ## Files
 | File | Role |
 |---|---|
 | `poisson_rate_model.py` | the model: features, fitting, tuning, adjustment factors, save / load |
-| `within_season.py` | cohort, split, training + evaluation of each stat, result summaries |
+| `accuracy_model.py` | v4 accuracy model: logistic fit per position group, odds-scale adjustment, save / load |
+| `within_season.py` | cohort, split, training + evaluation of each stat, result summaries (v3 and v4) |
 | `evaluation.py` | held-out-game scoring, consistency and context-removal checks |
 | `stats.py` | the 93 stats, the combined-stat formulas, and which possession share a stat depends on |
 | `data.py` | cleaning rules, saving and loading the player-match table |

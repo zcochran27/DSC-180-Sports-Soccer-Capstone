@@ -52,7 +52,7 @@ class Config:
         if self.context_penalty <= 0:
             raise ValueError("context_penalty must be positive")
         low, high = self.factor_bounds
-        if not 0 < low <= 1 <= high:
+        if not 0 <= low <= 1 <= high:          # (0, inf) = no clipping
             raise ValueError("factor bounds must contain 1")
 
 

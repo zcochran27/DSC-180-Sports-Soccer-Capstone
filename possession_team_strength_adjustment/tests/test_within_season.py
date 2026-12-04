@@ -71,3 +71,14 @@ def test_end_to_end_base_stats_adjusted_table_and_combined_stats(tmp_path):
     heldout, consistency, status = ws.summarize("female", tmp_path)
     assert status.loc["failed_passes", "kind"] == "combined"
     assert {"passes", "failed_passes"} <= set(heldout.index)
+
+
+def test_cohort_min_minutes_drops_short_games_and_counts_only_long_games():
+    table = _table()
+    table.loc[table.index[::3], "minutes"] = 30.0
+    cohort = ws.build_cohort(table, min_games=7, years=(2022, 2023), min_minutes=45)
+    assert cohort.minutes.ge(45).all()
+    long_games = table[table.minutes >= 45].groupby(["player_id", "year"]).match_id.nunique()
+    assert cohort.groupby(["player_id", "year"]).ngroups == int((long_games >= 7).sum())
+    # the default keeps every (15+ minute) row of qualifying player-seasons, as before
+    assert len(ws.build_cohort(table, min_games=7, years=(2022, 2023))) >= len(cohort)

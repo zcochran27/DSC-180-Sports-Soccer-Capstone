@@ -16,11 +16,13 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
-from scipy.sparse import csr_matrix, hstack
-from scipy.special import xlogy
-from sklearn.linear_model import PoissonRegressor
+from scipy.optimize import brentq
+from scipy.sparse import csr_matrix, hstack, vstack
+from scipy.special import expit, xlogy
+from sklearn.linear_model import LogisticRegression, PoissonRegressor
 from sklearn.preprocessing import OneHotEncoder
 
+from possession_team_strength_adjustment.accuracy_model import binomial_deviance_rows, valid_pairs
 from possession_team_strength_adjustment.poisson_rate_model import valid_context
 from possession_team_strength_adjustment.stats import valid_observations
 
@@ -85,19 +87,25 @@ def block_bootstrap_difference(rows, stat, baseline, candidate, block, *, n_boot
         raise ValueError("Bootstrap needs observed outcomes and block IDs")
     y = rows.loc[valid, stat]
     difference = poisson_deviance_rows(y, candidate[valid]) - poisson_deviance_rows(y, baseline[valid])
-    grouped = pd.DataFrame({"block": rows.loc[valid, block], "difference": difference})
-    blocks = grouped.groupby("block").difference.agg(["sum", "size"])
+    return _bootstrap_blocks(difference, np.ones(len(difference)), rows.loc[valid, block], n_boot, seed)
+
+
+def _bootstrap_blocks(difference, size, block, n_boot, seed):
+    """sum(difference) / sum(size), with a 95% interval that resamples whole blocks."""
+    grouped = pd.DataFrame({"block": np.asarray(block), "difference": np.asarray(difference, float),
+                            "size": np.asarray(size, float)})
+    blocks = grouped.groupby("block")[["difference", "size"]].sum()
     if len(blocks) < 2:
         raise ValueError("At least two blocks are required")
     rng = np.random.default_rng(seed)
-    totals, sizes = blocks["sum"].to_numpy(), blocks["size"].to_numpy()
+    totals, sizes = blocks["difference"].to_numpy(), blocks["size"].to_numpy()
     boot = []
     for _ in range(n_boot):
         sampled = rng.integers(0, len(blocks), size=len(blocks))
         boot.append(totals[sampled].sum() / sizes[sampled].sum())
-    return {"difference": float(difference.mean()), "ci_lower": float(np.quantile(boot, 0.025)),
+    return {"difference": float(totals.sum() / sizes.sum()), "ci_lower": float(np.quantile(boot, 0.025)),
             "ci_upper": float(np.quantile(boot, 0.975)), "n_blocks": len(blocks),
-            "n_rows": int(valid.sum()), "n_boot": n_boot}
+            "n_rows": len(grouped), "n_boot": n_boot}
 
 
 # --- 1b. shared context model and profile predictor for held-out games ---
@@ -408,4 +416,168 @@ def consistency_metrics(rows, counts, stat, min_games=7):
                         "opponent_swing": opponent["relative_swing"],
                         "strong_vs_mid": tiers["strong_vs_mid"], "weak_vs_mid": tiers["weak_vs_mid"],
                         "mass_ratio": safety["mass_ratio"], "rank_corr_with_raw": safety["rank_corr_with_raw"]})
+    return pd.DataFrame(records)
+
+
+# --- 5. accuracy (v4): success rates part / whole, scored with the binomial deviance ---
+# Season accuracy is always sum(successes) / sum(attempts). The per-90 helpers above are reused by
+# passing minutes = 90 x attempts, so their "per-90" becomes successes / attempts (a ratio of sums).
+
+def fit_shared_accuracy_context(train, part, whole, *, penalty=0.01):
+    """One penalized logistic regression per position group (context + player-season indicators) on the
+    fit fold; only its context part is used, as an odds multiplier exp(c'x) (SharedContext.factors).
+    Penalty scaled like fit_shared_context (penalty x total attempt weight)."""
+    train = train.loc[valid_pairs(train, part, whole) & valid_context(train)]
+    matches = train.drop_duplicates(["match_id", "team_id"])
+    center = float(matches.opp_elo.mean())
+    basis = _context_basis(train, center)
+    coefficients = {}
+    for group in sorted(train["group"].astype(str).unique()):
+        mask = train["group"].astype(str).eq(group).to_numpy()
+        rows = train.loc[mask]
+        wins, tries = rows[part].to_numpy(float), rows[whole].to_numpy(float)
+        if wins.sum() <= 0 or wins.sum() >= tries.sum():
+            coefficients[group] = np.zeros(basis.shape[1])
+            continue
+        players = OneHotEncoder(handle_unknown="ignore").fit_transform(rows[["player_id"]])
+        x = hstack([csr_matrix(basis[mask]), players]).tocsr()
+        # each game twice: its successes (label 1) and its failures (label 0), weighted by the counts
+        x2 = vstack([x, x]).tocsr()
+        y2 = np.r_[np.ones(len(rows)), np.zeros(len(rows))]
+        w2 = np.r_[wins, tries - wins]
+        keep = w2 > 0
+        model = LogisticRegression(C=1 / (penalty * w2.sum()), max_iter=2000)
+        model.fit(x2[keep], y2[keep], sample_weight=w2[keep])
+        coefficients[group] = model.coef_[0, :basis.shape[1]]
+    return SharedContext(center, coefficients)
+
+
+def _logit(p):
+    p = np.clip(np.asarray(p, float), 1e-6, 1 - 1e-6)
+    return np.log(p / (1 - p))
+
+
+@dataclass
+class AccuracyProfile:
+    context: SharedContext
+    player_logits: pd.Series
+    population_logits: pd.Series
+    shift: pd.Series
+
+    def predict_prob(self, rows):
+        keys = pd.MultiIndex.from_arrays([rows.player_id, rows["group"]], names=["player_id", "group"])
+        logit = self.player_logits.reindex(keys).to_numpy()
+        fallback = rows["group"].map(self.population_logits).to_numpy(float)
+        logit = np.where(np.isfinite(logit), logit, fallback)
+        context = np.log(self.context.factors(rows).to_numpy(float))
+        shift = rows["group"].map(self.shift).fillna(0).to_numpy(float)
+        return pd.Series(expit(logit + context + shift), index=rows.index)
+
+
+def fit_accuracy_profile(history, part, whole, successes, attempts, context, *, prior_games=2):
+    """Player accuracy from the history games, shrunk toward the position accuracy with prior_games of
+    position-average attempts (like the 180 prior minutes of the count profile), plus the shared context
+    on the logit scale, with a per-group shift so expected raw successes match the raw history."""
+    valid = valid_pairs(history, part, whole) & valid_context(history)
+    work = history.loc[valid, ["player_id", "group", part, whole]].copy()
+    work["s"], work["n"] = successes[valid], attempts[valid]
+    if not (np.isfinite(work[["s", "n"]].to_numpy(float)).all() and work.n.gt(0).all()):
+        raise ValueError("Every eligible history game needs successes and attempts")
+    group = work.groupby("group")[["s", "n"]].sum()
+    population = (group.s / group.n).clip(1e-6, 1 - 1e-6)
+    per_game = work.groupby("group").n.mean()
+    player = work.groupby(["player_id", "group"])[["s", "n"]].sum()
+    level = player.index.get_level_values("group")
+    prior_n = prior_games * level.map(per_game).to_numpy(float)
+    prior_p = level.map(population).to_numpy(float)
+    accuracy = (player.s.to_numpy(float) + prior_n * prior_p) / (player.n.to_numpy(float) + prior_n)
+    profile = AccuracyProfile(context, pd.Series(_logit(accuracy), index=player.index),
+                              pd.Series(_logit(population), index=population.index), pd.Series(dtype=float))
+    base_logit = pd.Series(_logit(profile.predict_prob(history.loc[valid])), index=work.index)
+    shifts = {}
+    for g, idx in work.groupby("group").groups.items():
+        n, target, eta = work.loc[idx, whole].to_numpy(float), work.loc[idx, part].sum(), base_logit[idx].to_numpy()
+        gap = lambda d: (n * expit(eta + d)).sum() - target
+        finite = np.isfinite(eta).all()
+        shifts[g] = brentq(gap, -20, 20) if finite and gap(-20) < 0 < gap(20) else 0.0
+    profile.shift = pd.Series(shifts)
+    return profile
+
+
+def heldout_accuracy_predictions(rows, part, whole, histories, context):
+    """{method: predicted accuracy}. histories = {method: (successes, attempts)}; odd games of each
+    player-season predict its even games and vice versa (rows need player_season)."""
+    work = rows.assign(player_id=rows.player_season)
+    order = work.sort_values(["player_season", "date_utc", "match_id"]).groupby("player_season").cumcount()
+    odd = (order.reindex(work.index) % 2).eq(1)
+    predictions = {name: pd.Series(np.nan, index=work.index) for name in histories}
+    for history in (odd, ~odd):
+        past, target = work[history], work[~history]
+        for name, (successes, attempts) in histories.items():
+            profile = fit_accuracy_profile(past, part, whole, successes[history], attempts[history], context)
+            predictions[name].loc[target.index] = profile.predict_prob(target)
+    return predictions
+
+
+def _accuracy_common(rows, part, whole, predictions):
+    common = valid_pairs(rows, part, whole)
+    for prediction in predictions.values():
+        common &= np.isfinite(prediction) & prediction.gt(0) & prediction.lt(1)
+    return common
+
+
+def score_binomial_table(rows, part, whole, predictions):
+    """Per method: binomial deviance per attempt on raw outcomes (lower is better), on one shared cohort."""
+    common = _accuracy_common(rows, part, whole, predictions)
+    s, n = rows.loc[common, part], rows.loc[common, whole]
+    records = []
+    for method, p in predictions.items():
+        if not common.any():
+            continue
+        deviance = binomial_deviance_rows(s, n, p[common])
+        records.append({"method": method, "n_rows": int(common.sum()), "n_attempts": float(n.sum()),
+                        "binomial_deviance": float(deviance.sum() / n.sum()),
+                        "observed_accuracy": float(s.sum() / n.sum()),
+                        "predicted_accuracy": float((n * p[common]).sum() / n.sum())})
+    return pd.DataFrame(records)
+
+
+def binomial_bootstrap_difference(rows, part, whole, baseline, candidate, block, *, n_boot=1000, seed=180):
+    """Candidate-minus-baseline binomial deviance per attempt, resampling whole blocks. Negative favours
+    the candidate."""
+    common = _accuracy_common(rows, part, whole, {"baseline": baseline, "candidate": candidate})
+    s, n = rows.loc[common, part], rows.loc[common, whole]
+    difference = binomial_deviance_rows(s, n, candidate[common]) - binomial_deviance_rows(s, n, baseline[common])
+    return _bootstrap_blocks(difference, n.to_numpy(float), rows.loc[common, block], n_boot, seed)
+
+
+def accuracy_consistency(rows, histories, part, min_games=7):
+    """One row per method: split-half reliability of season accuracy, what is left of the link between a
+    game's accuracy (relative to the player's season) and possession / opponent Elo, swings, and rank
+    correlation with raw season accuracy. Games with 0 attempts are left out.
+    histories = {method: (successes, attempts)}; rows need player_season and main_group."""
+    def frame_for(successes, attempts):
+        frame = rows.assign(player_id=rows.player_season, group=rows.main_group,
+                            value=successes, minutes=90 * attempts)
+        return frame.dropna(subset=["value", "minutes"]).loc[lambda f: f.minutes.gt(0)]
+    raw_frame = frame_for(*histories["raw"])
+    raw_season = raw_frame.groupby("player_id")[["value", "minutes"]].sum()
+    records = []
+    for name, (successes, attempts) in histories.items():
+        frame = frame_for(successes, attempts)
+        half = split_half_reliability(frame, "value", min_matches=min_games)
+        swing = swing_test(frame, "value", n_boot=50)
+        opponent = opponent_swing_test(frame, "value", n_boot=50)
+        tiers = opponent_tier_profile(frame, "value", n_boot=50)
+        season = frame.groupby("player_id")[["value", "minutes"]].sum()
+        both = pd.concat([raw_season.value / raw_season.minutes, season.value / season.minutes], axis=1,
+                         keys=["raw", "method"]).dropna()
+        records.append({"stat": part, "method": name,
+                        "season_accuracy": float(90 * season.value.sum() / season.minutes.sum()),
+                        "split_half_r": _weighted(half, "split_half_r", "n_players"),
+                        **within_player_context(frame),
+                        "possession_swing": _weighted(swing, "relative_swing", "n_player_seasons"),
+                        "opponent_swing": opponent["relative_swing"],
+                        "strong_vs_mid": tiers["strong_vs_mid"], "weak_vs_mid": tiers["weak_vs_mid"],
+                        "rank_corr_with_raw": float(both.raw.corr(both.method, method="spearman"))})
     return pd.DataFrame(records)
