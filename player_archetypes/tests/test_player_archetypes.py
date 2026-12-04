@@ -162,3 +162,36 @@ def test_passing_matrix_is_pass_volume_and_pass_clusters():
     Z, X, blocks, rows = dm.build_matrix(p, data["cluster_definitions"], None, "female", GROUP, "passing")
     assert list(X.columns) == ["volume:pass"] + [features.cluster_column("pass", i) for i in range(6)]
     assert Z.shape == X.shape and len(rows) == len(X)
+
+
+# ---------- labelling new rows with the fitted archetypes (assign.py, 2026-12-03) ----------
+
+def test_build_profiles_keeps_fit_years_by_default():
+    data = toy_data()
+    late = data["cluster_counts"].iloc[[0]].assign(year=2026, match_id=50)
+    data["cluster_counts"] = pd.concat([data["cluster_counts"], late], ignore_index=True)
+    data["minutes"] = pd.concat([data["minutes"], pd.DataFrame({"player_id": [1], "match_id": [50],
+                                                                "minutes": [90.0]})])
+    fit = player_data.build_profiles(data, min_minutes=0)
+    every = player_data.build_profiles(data, min_minutes=0, years=None)
+    assert 2026 not in set(fit["rows"]["year"]) and 2026 in set(every["rows"]["year"])
+
+
+def test_share_block_fill_replaces_few_event_rows_only():
+    data = toy_data()
+    p = player_data.build_profiles(data, min_minutes=0)
+    rows = player_data.group_rows(p, "female", GROUP)
+    defs = data["cluster_definitions"]
+    plain, few = features.share_block(rows, p["counts"], defs, GROUP, "defensive_duel")
+    filled, few2 = features.share_block(rows, p["counts"], defs, GROUP, "defensive_duel", fill=[0.5, 0.25, 0.25])
+    assert few.equals(few2) if hasattr(few, "equals") else (few == few2).all()
+    assert np.allclose(filled.to_numpy()[few], [0.5, 0.25, 0.25])
+    assert np.allclose(filled.to_numpy()[~few], plain.to_numpy()[~few])
+
+
+def test_memberships_with_fit_temperature_match_default():
+    X, _ = make_blobs(n_samples=300, centers=3, random_state=0)
+    model, _, soft = archetypes.fit_labels(X, 3)
+    temp = archetypes.membership_temp(model, X)
+    again = archetypes.memberships(model, X, temp)
+    assert np.allclose(np.sort(soft, axis=1), np.sort(again, axis=1))

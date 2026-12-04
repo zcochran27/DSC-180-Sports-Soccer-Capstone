@@ -124,3 +124,11 @@ def test_label_side_flank_only_is_a_no_op():
     out = side_handling.label_side(df, "flank_only")
     assert out[["y", "end_y", "pass_angle"]].equals(df[["y", "end_y", "pass_angle"]])
     assert out["mirrored"].tolist() == df["mirrored"].tolist()
+
+
+def test_years_suffix_keeps_default_cache_names():
+    from event_clustering import event_data
+    assert event_data.years_suffix(event_data.YEARS) == ""
+    assert event_data.years_suffix((2026, 2026)) == "_2026"
+    assert event_data.cache_path("female", "pass").name == "female_pass.parquet"
+    assert event_data.cache_path("female", "pass", (2026, 2026)).name == "female_pass_2026.parquet"

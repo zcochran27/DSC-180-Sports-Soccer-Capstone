@@ -94,8 +94,16 @@ def clean_events(df, event_type):
     return df, drops
 
 
-def cache_path(gender, event_type):
-    return CACHE_DIR / f"{gender}_{event_type}.parquet"
+def years_suffix(years=YEARS):
+    """'' for the default years, else e.g. '_2026' or '_2026_2027' (other years get their own cache files)."""
+    years = tuple(years)
+    if years == tuple(YEARS):
+        return ""
+    return f"_{years[0]}" if years[0] == years[1] else f"_{years[0]}_{years[1]}"
+
+
+def cache_path(gender, event_type, years=YEARS):
+    return CACHE_DIR / f"{gender}_{event_type}{years_suffix(years)}.parquet"
 
 
 def load_events(con, gender, event_type, years=YEARS, refresh=False):
@@ -103,7 +111,7 @@ def load_events(con, gender, event_type, years=YEARS, refresh=False):
     (con may be None when the cache exists)."""
     if gender not in GENDERS or event_type not in EVENT_TYPES:
         raise ValueError(f"gender must be one of {GENDERS}, event_type one of {list(EVENT_TYPES)}")
-    path = cache_path(gender, event_type)
+    path = cache_path(gender, event_type, years)
     if path.exists() and not refresh:
         return pd.read_parquet(path)
     raw = con.execute(_sql(gender, event_type, years)).df()

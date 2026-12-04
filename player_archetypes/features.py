@@ -72,8 +72,10 @@ def volume_block(rows):
     return pd.DataFrame(values, columns=[f"volume:{SHORT[t]}" for t in EVENT_TYPES])
 
 
-def share_block(rows, counts, definitions, group, event_type, min_events=MIN_TYPE_EVENTS):
-    """Cluster shares of one event type for the given rows. Returns (table, mask of rows given the mean)."""
+def share_block(rows, counts, definitions, group, event_type, min_events=MIN_TYPE_EVENTS, fill=None):
+    """Cluster shares of one event type for the given rows. Returns (table, mask of rows given the mean).
+    fill: shares to give the few-event rows (default: the mean of the other rows given here). Pass the FIT
+    rows' means (fill_means) when labelling new rows with a fitted model."""
     keys = ["gender", "player_id", "year", "group"]
     numbers = cluster_numbers(definitions, group, event_type)
     c = counts[(counts["group"] == group) & (counts["event_type"] == event_type)]
@@ -83,25 +85,41 @@ def share_block(rows, counts, definitions, group, event_type, min_events=MIN_TYP
     total = wide.sum(axis=1)
     few = total < min_events
     shares = np.divide(wide, total[:, None], out=np.zeros_like(wide), where=total[:, None] > 0)
-    if (~few).any():
+    if fill is not None:
+        shares[few] = np.asarray(fill, dtype=float)
+    elif (~few).any():
         shares[few] = shares[~few].mean(axis=0)
     else:
         shares[:] = 1.0 / len(numbers)
     return pd.DataFrame(shares, columns=[cluster_column(event_type, n) for n in numbers]), few
 
 
-def feature_table(profiles, definitions, gender, group):
+def feature_table(profiles, definitions, gender, group, rows=None, fills=None):
     """Raw (unscaled) features of one gender x group. Returns (X, blocks, rows, few) where blocks maps block
-    name -> columns and few maps event type -> rows that got the mean shares."""
-    rows = player_data.group_rows(profiles, gender, group)
+    name -> columns and few maps event type -> rows that got the mean shares.
+    rows: other rows than the kept profile rows (e.g. low-minute or 2026 rows, assign.py); fills: event type ->
+    shares for few-event rows (fill_means of the fit rows). Defaults = the behaviour used for fitting."""
+    rows = player_data.group_rows(profiles, gender, group) if rows is None else rows.reset_index(drop=True)
     parts, blocks, few = [volume_block(rows)], {}, {}
     blocks["volume"] = list(parts[0].columns)
     for event_type in EVENT_TYPES:
-        table, mask = share_block(rows, profiles["counts"], definitions, group, event_type)
+        fill = None if fills is None else fills.get(event_type)
+        table, mask = share_block(rows, profiles["counts"], definitions, group, event_type, fill=fill)
         parts.append(table)
         blocks[event_type] = list(table.columns)
         few[event_type] = mask
     return pd.concat(parts, axis=1), blocks, rows, few
+
+
+def fill_means(X, blocks, few):
+    """event type -> mean cluster shares of the rows with enough events (what few-event rows get), from the
+    output of feature_table on the FIT rows."""
+    out = {}
+    for event_type in EVENT_TYPES:
+        part = X[blocks[event_type]].to_numpy()
+        ok = ~few[event_type]
+        out[event_type] = part[ok].mean(axis=0) if ok.any() else np.full(part.shape[1], 1.0 / part.shape[1])
+    return out
 
 
 def standardize(X):
@@ -110,9 +128,10 @@ def standardize(X):
     return (X - X.mean(axis=0)) / sd
 
 
-def event_type_matrix(profiles, definitions, gender, group, event_type):
-    """One event type only = its per-90 volume column + its cluster shares, z-scored (used for passing)."""
-    X, blocks, rows, _ = feature_table(profiles, definitions, gender, group)
+def event_type_matrix(profiles, definitions, gender, group, event_type, rows=None, fills=None):
+    """One event type only = its per-90 volume column + its cluster shares, z-scored (used for passing).
+    rows / fills: see feature_table (the z-scoring is still over the rows given; assign.py rescales itself)."""
+    X, blocks, rows, _ = feature_table(profiles, definitions, gender, group, rows, fills)
     cols = [f"volume:{SHORT[event_type]}"] + blocks[event_type]
     X = X[cols]
     return standardize(X).to_numpy(), X, {"volume": cols[:1], event_type: cols[1:]}, rows

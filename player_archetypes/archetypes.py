@@ -45,11 +45,17 @@ def relabel_by_size(labels):
     return np.array([mapping[int(v)] for v in labels]), mapping
 
 
-def memberships(model, X):
-    """Soft memberships (rows x K): softmax of minus the squared distance to each centre, divided by the mean
-    squared distance to the own centre."""
+def membership_temp(model, X):
+    """Mean squared distance to the own centre (the softmax temperature of memberships)."""
     d2 = model.transform(X) ** 2
-    temp = max(float(np.mean(d2.min(axis=1))), 1e-9)
+    return max(float(np.mean(d2.min(axis=1))), 1e-9)
+
+
+def memberships(model, X, temp=None):
+    """Soft memberships (rows x K): softmax of minus the squared distance to each centre, divided by the mean
+    squared distance to the own centre (temp; pass the fit rows' value when scoring new rows)."""
+    d2 = model.transform(X) ** 2
+    temp = membership_temp(model, X) if temp is None else temp
     w = np.exp(-(d2 - d2.min(axis=1, keepdims=True)) / temp)
     return w / w.sum(axis=1, keepdims=True)
 

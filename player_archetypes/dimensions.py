@@ -74,9 +74,21 @@ def column_shares(blocks, group, dimension):
     return out
 
 
-def feature_table(profiles, definitions, locations, gender, group, dimension):
-    """Raw features of one dimension: (X, blocks, rows). Columns: volume:* then the cluster-share blocks."""
-    X, blocks, rows, _ = features.feature_table(profiles, definitions, gender, group)
+def nonbox_aerials(rows, profiles, definitions, locations, group):
+    """Non-box aerial cluster shares (renormalized) and the mask of rows with < MIN_TYPE_EVENTS of them."""
+    box = features.cluster_column("aerial_duel", box_aerial_cluster(definitions, locations, group))
+    raw, _ = features.share_block(rows, profiles["counts"], definitions, group, "aerial_duel", min_events=0)
+    nonbox = [c for c in raw.columns if c != box]
+    n_nonbox = raw[nonbox].sum(axis=1).to_numpy() * rows["n_aerial_duel"].to_numpy()
+    share = raw[nonbox].div(raw[nonbox].sum(axis=1).replace(0, np.nan), axis=0)
+    return share, n_nonbox < features.MIN_TYPE_EVENTS
+
+
+def feature_table(profiles, definitions, locations, gender, group, dimension, rows=None, fills=None):
+    """Raw features of one dimension: (X, blocks, rows). Columns: volume:* then the cluster-share blocks.
+    rows / fills: see features.feature_table; fills may also hold 'aerial_def' (the fit rows' mean non-box
+    aerial shares, for few-event rows). Defaults = the behaviour used for fitting."""
+    X, blocks, rows, _ = features.feature_table(profiles, definitions, gender, group, rows, fills)
     box = features.cluster_column("aerial_duel", box_aerial_cluster(definitions, locations, group))
     raw, _ = features.share_block(rows, profiles["counts"], definitions, group, "aerial_duel", min_events=0)
     aerial_90 = X["volume:aerial"].to_numpy()
@@ -98,10 +110,10 @@ def feature_table(profiles, definitions, locations, gender, group, dimension):
         out = pd.concat([out, X[blocks["defensive_duel"]]], axis=1)
         out_blocks["defensive_duel"] = list(blocks["defensive_duel"])
         nonbox = [c for c in blocks["aerial_duel"] if c != box]
-        n_nonbox = raw[nonbox].sum(axis=1).to_numpy() * rows["n_aerial_duel"].to_numpy()
-        share = raw[nonbox].div(raw[nonbox].sum(axis=1).replace(0, np.nan), axis=0)
-        few = n_nonbox < features.MIN_TYPE_EVENTS
-        if (~few).any():
+        share, few = nonbox_aerials(rows, profiles, definitions, locations, group)
+        if fills is not None and "aerial_def" in fills:
+            share.loc[few] = np.asarray(fills["aerial_def"], dtype=float)
+        elif (~few).any():
             share.loc[few] = share.loc[~few].mean().to_numpy()
         share = share.fillna(1 / len(nonbox))
         out = pd.concat([out, share.reset_index(drop=True)], axis=1)
@@ -111,11 +123,11 @@ def feature_table(profiles, definitions, locations, gender, group, dimension):
     return out, out_blocks, rows
 
 
-def build_matrix(profiles, definitions, locations, gender, group, dimension):
-    """Z (numpy, z-scored and weighted), X (raw), blocks, rows."""
+def build_matrix(profiles, definitions, locations, gender, group, dimension, rows=None, fills=None):
+    """Z (numpy, z-scored and weighted), X (raw), blocks, rows. rows / fills: see feature_table."""
     if dimension == "passing":
-        return features.event_type_matrix(profiles, definitions, gender, group, "pass")
-    X, blocks, rows = feature_table(profiles, definitions, locations, gender, group, dimension)
+        return features.event_type_matrix(profiles, definitions, gender, group, "pass", rows, fills)
+    X, blocks, rows = feature_table(profiles, definitions, locations, gender, group, dimension, rows, fills)
     Z = features.standardize(X)
     for col, share in column_shares(blocks, group, dimension).items():
         Z[col] = Z[col] * np.sqrt(share)

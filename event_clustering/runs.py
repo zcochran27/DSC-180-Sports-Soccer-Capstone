@@ -63,17 +63,19 @@ def combos():
             for grp in event_data.OUTFIELD_GROUPS]
 
 
-def events(gender, event_type):
+def events(gender, event_type, years=None):
     """Cached events of one gender and type (kept in memory between calls). If the parquet cache does not exist
-    yet it is built from MotherDuck first."""
-    key = (gender, event_type)
+    yet it is built from MotherDuck first. years: None = event_data.YEARS (the seasons the models are fit on);
+    other years (e.g. (2026, 2026)) are only used for labelling."""
+    years = tuple(years or event_data.YEARS)
+    key = (gender, event_type) if years == tuple(event_data.YEARS) else (gender, event_type, years)
     if key not in _cache:
         con = None
-        if not event_data.cache_path(gender, event_type).exists():
+        if not event_data.cache_path(gender, event_type, years).exists():
             from low_minute_player_analysis import common
-            print(f"no cache for {gender} {event_type}: loading from MotherDuck ...", flush=True)
+            print(f"no cache for {gender} {event_type} {years}: loading from MotherDuck ...", flush=True)
             con = common.connect()
-        _cache[key] = event_data.load_events(con, gender, event_type)
+        _cache[key] = event_data.load_events(con, gender, event_type, years=years)
     return _cache[key]
 
 
@@ -83,7 +85,8 @@ def doubled(group, central_variant=None):
             (central_variant or CENTRAL_VARIANT) == "mirror_copy")
 
 
-def prepare(gender, group, event_type, side_variant=None, weights=None, sample_n="default", central_variant=None):
+def prepare(gender, group, event_type, side_variant=None, weights=None, sample_n="default", central_variant=None,
+            years=None):
     """Events of one combo (a random sample of SAMPLE_N of them unless sample_n=None) with side handling applied,
     plus the feature matrix. Doubled (mirror_copy) groups sample SAMPLE_N / 2 real events, then add their copies;
     df["is_copy"] marks the copies. info["n_total"] = real events in the combo before sampling."""
@@ -92,7 +95,7 @@ def prepare(gender, group, event_type, side_variant=None, weights=None, sample_n
     central_variant = central_variant or CENTRAL_VARIANT
     if sample_n is not None and doubled(group, central_variant):
         sample_n = sample_n // 2
-    df = event_data.subset(events(gender, event_type), group)
+    df = event_data.subset(events(gender, event_type, years), group)
     n_total = len(df)
     if sample_n is not None and n_total > sample_n:
         df = df.iloc[methods.sample_rows(n_total, sample_n, SAMPLE_SEED)].reset_index(drop=True)
@@ -102,11 +105,12 @@ def prepare(gender, group, event_type, side_variant=None, weights=None, sample_n
     return df, X, info
 
 
-def label_frame(gender, group, event_type, label_side=None):
+def label_frame(gender, group, event_type, label_side=None, years=None):
     """Every REAL event of one combo, side-handled for LABELLING: prepare() (the same side handling as the fit,
     mirror copies removed) + side_handling.label_side (LABEL_SIDE, default 'all_sided': right-sided central
-    positions mirrored too). The fitted models are not affected - only which events go to which cluster."""
-    df, _, _ = prepare(gender, group, event_type, sample_n=None)
+    positions mirrored too). The fitted models are not affected - only which events go to which cluster.
+    years: None = the fitting seasons; e.g. (2026, 2026) labels later seasons with the same models."""
+    df, _, _ = prepare(gender, group, event_type, sample_n=None, years=years)
     df = df[~df["is_copy"]].reset_index(drop=True)
     return side_handling.label_side(df, label_side)
 
