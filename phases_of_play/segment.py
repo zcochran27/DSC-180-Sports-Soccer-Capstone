@@ -1,4 +1,4 @@
-"""Phases of play from Wyscout events (simplified SkillCorner taxonomy, rules decided with the user).
+"""Phases of play from Wyscout events (simplified SkillCorner taxonomy).
 
 Six in-possession phases, each with a fixed out-of-possession mirror (config.MIRROR):
     set_play, direct, transition, finish, build_up, chaotic (the leftover).
@@ -32,7 +32,7 @@ Per match:
 
 label_events returns every event with its labels; build_phases collapses them into one row per phase.
 smooth_labels merges very short build_up / finish phases into their neighbour. final_labels = label_events plus
-smoothing when config["smoothing"] is on (the default chosen at sign-off); it is what gets stored.
+smoothing when config["smoothing"] is on (the default); it is what gets stored.
 """
 import math
 
@@ -240,8 +240,8 @@ def _label_match(m, cfg):
             kicker = a["team"][rows[0]]
             if a["tp"][rows[0]] in RESTART_TYPES and kicker != 0:
                 # a restart Wyscout left outside any possession (mostly goal kicks straight into a header): the
-                # kicking team's set play = the restart plus the contested rows up to the next controlled action
-                # (user rule 2026-11-30). It opens the kicker's team possession, so winning the header is a regain.
+                # kicking team's set play = the restart plus the contested rows up to the next controlled action.
+                # It opens the kicker's team possession, so winning the header is a regain.
                 chain_index += 1
                 chain = {"owner": kicker, "t0": a["t"][rows[0]], "passes": a["completed_pass"][rows[0]],
                          "headers": 0, "entry_t": None}
@@ -471,8 +471,8 @@ def _direct(a, r, rows, owner, chain, fin, carry_in, next_ball_time, cfg):
             continue
         if state is None:
             if own and _long_ball(a, r, i, owner, cfg):
-                # look-back: was the possession settled before the long ball? (passes only by default, user rule
-                # 2026-11-30: the 5 s clause made almost every long ball after a slow restart build_up)
+                # look-back: was the possession settled before the long ball? (passes only by default:
+                # the 5 s clause made almost every long ball after a slow restart build_up)
                 seconds = a["t"][i] - chain["t0"] if cfg["direct_lookback_uses_time"] else 0.0
                 if _settled_counts(chain["passes"], chain["headers"], seconds, cfg):
                     r["rule"][i] = "long_ball_after_settled"
