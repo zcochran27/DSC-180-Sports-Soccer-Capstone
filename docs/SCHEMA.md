@@ -514,3 +514,5 @@ erDiagram
 | Stats & ops | `player_term_vaep_stats` | 92,267 | 177 | `none` | vaep |
 | Stats & ops | `stat_formulas` | 809 | 11 | `scope, stat_col` |  |
 | Stats & ops | `ingest_log` | 262,018 | 6 | `entity, key` |  |
+| Stats & ops | `player_match_adjusted_stats` | 984,174 | 188 | `none` |  |
+| Stats & ops | `player_term_gold_stats` | 66,668 | 440 | `none` |  |
