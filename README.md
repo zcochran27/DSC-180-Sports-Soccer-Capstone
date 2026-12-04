@@ -62,3 +62,7 @@ The [VAEP README](vaep/README.md) covers the final men's and women's 3/10 models
 ## AI Use Statement
 
 We used AI tools to help organize our Quarter 1 repository, implement and debug parts of the code, and draft documentation. For example, AI helped organize the VAEP pipeline into modules for event preprocessing, model training, and action valuation. It also helped us write checks for how action values join back to the original Wyscout events. Our team made the study design decisions, including which matches to include, which models and action windows to compare, and how to evaluate performance on held-out matches. We reviewed and tested the AI-assisted code and drew our own conclusions from the results.
+
+## Quarter 1 Submission Note:
+
+The Quarter 1 submission covers the method adaptations and evaluations in ratings/, low_minute_player_analysis/, possession_team_strength_adjustment/, vaep/, pass_completion_prediction/, and duel_outcome_prediction/. The expected_outcome_stats/ module rolls up the pass and duel predictions, and wyscout/ and schema_docs/ provide shared data infrastructure. The remaining analysis folders—`chance_origins/`, phases_of_play/, event_clustering/, player_archetypes/, and gold_stats/—contain exploratory and integration work for Quarter 2. Some already supply inputs to the Quarter 1 studies, while their broader use in player profiling, recruiting, and game planning will be developed in Quarter 2.
