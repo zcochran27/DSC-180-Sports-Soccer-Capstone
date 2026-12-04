@@ -20,6 +20,16 @@ Columns (<p> = phase name):
                           mirror rows for the other team (the phase stats tables' definition)
   vaep_phase_share        phased vaep_actions / vaep_actions (coverage)
 
+Action-group columns (user's choices, 2026-12-03), same prefixes as above (total_, average_, teams per10_):
+  <g>_in_<p>, <g>_actions_in_<p>   g = vaep_passing, vaep_dribbling for the 5 OFFENSIVE phases
+                                   (set_play, direct, transition, finish, build_up);
+                                   g = vaep_defensive_duels for the 5 DEFENSIVE phases (their mirrors).
+                                   chaotic is left out of these.
+  vaep_passing / vaep_dribbling = the action types of player_team_stats.GROUPS (action rows only, so a
+  duel_mirror row typed offensive_duel / take_on is NOT dribbling). vaep_defensive_duels = defensive_duel
+  actions plus the duel_mirror credits, for players AND teams (the one place a team row counts mirror credits:
+  the defender's side of a linked ground duel only exists as a mirror row).
+
 Credits are the same as the total_ columns: players = priced actions with individual_credit_eligible plus the
 duel_mirror rows; teams = the team's own priced actions. Team vaep_against_in_<p> = the opponent's VAEP in the
 same phases, seen from this team's view: against_in_defending_build_up is what the opponent generated in its
@@ -33,12 +43,22 @@ import pandas as pd
 
 from phases_of_play.config import MIRROR, PHASES
 from vaep import match_tables, oof_scoring
+from vaep.player_team_stats import GROUPS
 
 PHASE_NAMES = PHASES + [MIRROR[p] for p in PHASES if MIRROR[p] != p]
 PLAYER_STEMS = ["vaep", "vaep_offensive", "vaep_defensive", "vaep_actions"]
 TEAM_STEMS = PLAYER_STEMS + ["vaep_against", "vaep_difference"]
 STEMS = {"player": PLAYER_STEMS, "team": TEAM_STEMS}
 SUMMED = ["vaep", "vaep_offensive", "vaep_defensive", "vaep_actions", "vaep_against"]
+
+OFFENSIVE_PHASES = [p for p in PHASES if p != "chaotic"]
+DEFENSIVE_PHASES = [MIRROR[p] for p in OFFENSIVE_PHASES]
+# action-group stem -> the phases it has columns for (both scopes)
+GROUP_PHASES = {
+    "vaep_passing": OFFENSIVE_PHASES, "vaep_passing_actions": OFFENSIVE_PHASES,
+    "vaep_dribbling": OFFENSIVE_PHASES, "vaep_dribbling_actions": OFFENSIVE_PHASES,
+    "vaep_defensive_duels": DEFENSIVE_PHASES, "vaep_defensive_duels_actions": DEFENSIVE_PHASES,
+}
 
 
 def name(prefix, stem, phase):
@@ -53,11 +73,40 @@ def columns(scope):
             out.append(f"seconds_in_{p}")
         prefixes = ("total_", "average_", "per10_") if scope == "team" else ("total_", "average_")
         out += [name(pre, s, p) for s in STEMS[scope] for pre in prefixes]
+    prefixes = ("total_", "average_", "per10_") if scope == "team" else ("total_", "average_")
+    out += [name(pre, s, p) for s, phases in GROUP_PHASES.items() for p in phases for pre in prefixes]
     return out + ["vaep_phase_share"]
 
 
+def group_total_columns():
+    return [name("total_", s, p) for s, phases in GROUP_PHASES.items() for p in phases]
+
+
 def total_columns(scope):
-    return [name("total_", s, p) for p in PHASE_NAMES for s in STEMS[scope]]
+    return [name("total_", s, p) for p in PHASE_NAMES for s in STEMS[scope]] + group_total_columns()
+
+
+def _in(types):
+    return "(" + ", ".join(f"'{t}'" for t in types) + ")"
+
+
+PASSING, DRIBBLING = _in(GROUPS["passing"]), _in(GROUPS["dribbling"])
+
+
+def _group_sql(v, own=""):
+    """sum / count of the action-group stems; `own` restricts to the actor's team (team query)."""
+    conds = {
+        "vaep_passing": f"{v}.credit_type = 'action' AND {v}.type_name IN {PASSING}",
+        "vaep_dribbling": f"{v}.credit_type = 'action' AND {v}.type_name IN {DRIBBLING}",
+        "vaep_defensive_duels": (f"(({v}.credit_type = 'action' AND {v}.type_name = 'defensive_duel') "
+                                 f"OR {v}.credit_type = 'duel_mirror')"),
+    }
+    out = []
+    for stem, cond in conds.items():
+        cond = f"{own}{cond}"
+        out.append(f"sum({v}.vaep_value) FILTER ({cond}) AS {stem}")
+        out.append(f"count(*) FILTER ({cond})::DOUBLE AS {stem}_actions")
+    return ",\n       ".join(out)
 
 
 def _mirror_sql(col):
@@ -74,7 +123,8 @@ PLAYER_SQL = f"""
 SELECT v.match_id, v.player_id,
        {_label_sql('ep.team_in_possession_id', 'v.team_id', 'ep.phase')} AS phase_name,
        sum(v.vaep_value) AS vaep, sum(v.offensive_value) AS vaep_offensive,
-       sum(v.defensive_value) AS vaep_defensive, count(*)::DOUBLE AS vaep_actions
+       sum(v.defensive_value) AS vaep_defensive, count(*)::DOUBLE AS vaep_actions,
+       {_group_sql('v')}
 FROM wyscout.vaep_values v
 LEFT JOIN wyscout.event_phases ep USING (match_id, event_id)
 WHERE v.match_id IN (SELECT UNNEST(?)) AND v.status = 'priced'
@@ -88,16 +138,18 @@ WITH teams AS (
     SELECT match_id, away_team_id FROM wyscout.matches WHERE match_id IN (SELECT UNNEST($1))),
 acts AS (
     SELECT v.match_id, v.team_id AS actor_id, v.vaep_value, v.offensive_value, v.defensive_value,
-           ep.team_in_possession_id AS tip, ep.phase
+           v.credit_type, v.type_name, ep.team_in_possession_id AS tip, ep.phase
     FROM wyscout.vaep_values v
     LEFT JOIN wyscout.event_phases ep USING (match_id, event_id)
-    WHERE v.match_id IN (SELECT UNNEST($1)) AND v.status = 'priced' AND v.credit_type = 'action')
+    WHERE v.match_id IN (SELECT UNNEST($1)) AND v.status = 'priced'
+      AND v.credit_type IN ('action', 'duel_mirror'))
 SELECT t.match_id, t.team_id, {_label_sql('a.tip', 't.team_id', 'a.phase')} AS phase_name,
-       sum(a.vaep_value) FILTER (a.actor_id = t.team_id) AS vaep,
-       sum(a.offensive_value) FILTER (a.actor_id = t.team_id) AS vaep_offensive,
-       sum(a.defensive_value) FILTER (a.actor_id = t.team_id) AS vaep_defensive,
-       count(*) FILTER (a.actor_id = t.team_id)::DOUBLE AS vaep_actions,
-       sum(a.vaep_value) FILTER (a.actor_id <> t.team_id) AS vaep_against
+       sum(a.vaep_value) FILTER (a.actor_id = t.team_id AND a.credit_type = 'action') AS vaep,
+       sum(a.offensive_value) FILTER (a.actor_id = t.team_id AND a.credit_type = 'action') AS vaep_offensive,
+       sum(a.defensive_value) FILTER (a.actor_id = t.team_id AND a.credit_type = 'action') AS vaep_defensive,
+       count(*) FILTER (a.actor_id = t.team_id AND a.credit_type = 'action')::DOUBLE AS vaep_actions,
+       sum(a.vaep_value) FILTER (a.actor_id <> t.team_id AND a.credit_type = 'action') AS vaep_against,
+       {_group_sql('a', own='a.actor_id = t.team_id AND ')}
 FROM teams t JOIN acts a USING (match_id)
 GROUP BY ALL"""
 
@@ -118,14 +170,14 @@ def wide_totals(long, scope):
     """long: match_id, <key>, phase_name (NULL = no phase), summed stems -> one row per (match_id, key)
     with total_<stem>_in_<p> (0 when absent) and vaep_phase_share."""
     key = ["match_id", match_tables.SCOPES[scope]["key"]]
-    stems = [s for s in SUMMED if s in long.columns]
+    stems = [s for s in SUMMED + list(GROUP_PHASES) if s in long.columns]
     long = long.copy()
     long[stems] = long[stems].fillna(0.0)
     all_actions = long.groupby(key)["vaep_actions"].sum()
     phased = long[long["phase_name"].notna()]
     wide = phased.pivot_table(index=key, columns="phase_name", values=stems, aggfunc="sum", fill_value=0.0)
     wide.columns = [name("total_", s, p) for s, p in wide.columns]
-    summed = [name("total_", s, p) for p in PHASE_NAMES for s in stems]
+    summed = [name("total_", s, p) for p in PHASE_NAMES for s in stems if s in SUMMED] + group_total_columns()
     wide = wide.reindex(index=all_actions.index, columns=summed).fillna(0.0)
     if scope == "team":
         diff = {name("total_", "vaep_difference", p): wide[name("total_", "vaep", p)]
@@ -163,6 +215,13 @@ def finish(table, totals, scope, seconds=None, exposure="exposure"):
     new = {}
     for p in PHASE_NAMES:
         for s in STEMS[scope]:
+            total = out[name("total_", s, p)]
+            new[name("average_", s, p)] = total / expo
+            if scope == "team":
+                sec = out[f"seconds_in_{p}"]
+                new[name("per10_", s, p)] = total * 600.0 / sec.where(sec > 0)
+    for s, phases in GROUP_PHASES.items():
+        for p in phases:
             total = out[name("total_", s, p)]
             new[name("average_", s, p)] = total / expo
             if scope == "team":

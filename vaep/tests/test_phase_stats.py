@@ -83,5 +83,48 @@ class WideTotalsTests(unittest.TestCase):
         self.assertAlmostEqual(t["vaep_phase_share"], 0.5)
 
 
+class GroupColumnTests(unittest.TestCase):
+    def test_group_phases(self):
+        self.assertEqual(ps.OFFENSIVE_PHASES, ["set_play", "direct", "transition", "finish", "build_up"])
+        self.assertEqual(ps.DEFENSIVE_PHASES, ["defending_set_play", "defending_direct", "defending_transition",
+                                               "low_block", "defending_build_up"])
+        cols = ps.columns("player")
+        self.assertIn("average_vaep_passing_in_build_up", cols)
+        self.assertIn("total_vaep_defensive_duels_actions_in_low_block", cols)
+        self.assertNotIn("total_vaep_passing_in_chaotic", cols)
+        self.assertNotIn("total_vaep_passing_in_low_block", cols)
+        self.assertNotIn("total_vaep_defensive_duels_in_build_up", cols)
+        self.assertIn("per10_vaep_dribbling_in_finish", ps.columns("team"))
+        self.assertEqual(len(cols), len(set(cols)))
+
+    def test_group_sql_filters(self):
+        rows = ("(1, 'action', 'pass', 0.1), (1, 'action', 'take_on', 0.2), "
+                "(1, 'duel_mirror', 'take_on', -0.2), (1, 'action', 'defensive_duel', 0.05), "
+                "(2, 'action', 'pass', 0.3)")
+        sql = (f"SELECT {ps._group_sql('v', own='v.team = 1 AND ')} "
+               f"FROM (VALUES {rows}) v(team, credit_type, type_name, vaep_value)")
+        r = duckdb.sql(sql).df().iloc[0]
+        self.assertAlmostEqual(r["vaep_passing"], 0.1)
+        self.assertEqual(r["vaep_passing_actions"], 1)
+        self.assertAlmostEqual(r["vaep_dribbling"], 0.2)          # the mirror row is not dribbling
+        self.assertAlmostEqual(r["vaep_defensive_duels"], -0.15)  # defensive duel + mirror credit
+        self.assertEqual(r["vaep_defensive_duels_actions"], 2)
+
+    def test_group_pivot_keeps_only_its_phases(self):
+        long = pd.DataFrame({
+            "match_id": [1, 1, 1], "player_id": [9, 9, 9],
+            "phase_name": ["build_up", "low_block", "chaotic"],
+            "vaep": [0.3, -0.1, 0.1], "vaep_offensive": [0.3, 0.0, 0.1], "vaep_defensive": [0.0, -0.1, 0.0],
+            "vaep_actions": [2.0, 1.0, 1.0], "vaep_passing": [0.25, 0.0, 0.1],
+            "vaep_passing_actions": [1.0, 0.0, 1.0], "vaep_defensive_duels": [0.0, -0.1, 0.0],
+            "vaep_defensive_duels_actions": [0.0, 1.0, 0.0]})
+        table = pd.DataFrame({"match_id": [1], "player_id": [9], "exposure": [0.5]})
+        out = ps.finish(table, ps.wide_totals(long, "player"), "player").iloc[0]
+        self.assertAlmostEqual(out["total_vaep_passing_in_build_up"], 0.25)
+        self.assertAlmostEqual(out["average_vaep_passing_in_build_up"], 0.5)
+        self.assertAlmostEqual(out["total_vaep_defensive_duels_in_low_block"], -0.1)
+        self.assertEqual(out["total_vaep_dribbling_actions_in_finish"], 0.0)
+
+
 if __name__ == "__main__":
     unittest.main()

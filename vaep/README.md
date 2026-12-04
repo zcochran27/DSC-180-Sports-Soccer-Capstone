@@ -182,6 +182,20 @@ cover both sides. Team `vaep_against_in_<phase>` is the opponent's VAEP in the s
 so a team's `total_vaep_in_build_up` equals the opponent's `total_vaep_against_in_defending_build_up` (checked
 exactly: largest difference 9e-16).
 
+**Action groups by phase.** The same prefixes (`total_`, `average_`, teams also `per10_`) for three groups, each
+only in its own side's phases (`chaotic` left out):
+
+| Stem | Phases | Actions |
+|---|---|---|
+| `vaep_passing`, `vaep_passing_actions` | set_play, direct, transition, finish, build_up | the passing types of `vaep_passing` |
+| `vaep_dribbling`, `vaep_dribbling_actions` | same 5 | carries, take-ons, offensive duels (the actor's own action rows) |
+| `vaep_defensive_duels`, `vaep_defensive_duels_actions` | defending_set_play, defending_direct, defending_transition, low_block, defending_build_up | `defensive_duel` actions plus the duel-mirror credits |
+
+Team rows count the duel-mirror credits here too (the only team columns that do), so player and team group
+totals agree. Fall 2021+: the five offensive phases hold 99.9% of `vaep_passing` and 92% of `vaep_dribbling`
+(the rest is chaotic or unphased); defensive duels sum to -3,683 over 2.69M credits (low block -2,237, defending
+build-up +746).
+
 - **Coverage.** About 1.4% of actions have no team in possession (no-team rows of `event_phases`) and go to no
   phase, so phases sum to 98.5–98.8% of `vaep_actions` in every season. Duel-mirror credits are phased a little
   less often (about 95%).

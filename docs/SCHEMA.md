@@ -355,7 +355,7 @@ erDiagram
         int64 opponent_team_id FK
         int64 season_id FK
         int64 comp_id FK
-        etc plus_238_more_columns
+        etc plus_328_more_columns
     }
     player_match_vaep_stats {
         int64 match_id FK
@@ -363,15 +363,15 @@ erDiagram
         int64 team_id FK
         int64 season_id FK
         int64 comp_id FK
-        etc plus_114_more_columns
+        etc plus_174_more_columns
     }
     team_term_vaep_stats {
         int64 team_id FK
-        etc plus_241_more_columns
+        etc plus_331_more_columns
     }
     player_term_vaep_stats {
         int64 player_id FK
-        etc plus_116_more_columns
+        etc plus_176_more_columns
     }
 ```
 
@@ -508,9 +508,9 @@ erDiagram
 | Stats & ops | `player_match_phase_stats` | 8,100,666 | 33 | `none` | phases_of_play |
 | Stats & ops | `team_season_phase_stats` | 104,947 | 46 | `none` | phases_of_play |
 | Stats & ops | `player_season_phase_stats` | 1,917,845 | 34 | `none` | phases_of_play |
-| Stats & ops | `team_match_vaep_stats` | 52,666 | 243 | `none` | vaep |
-| Stats & ops | `player_match_vaep_stats` | 941,139 | 119 | `none` | vaep |
-| Stats & ops | `team_term_vaep_stats` | 3,743 | 242 | `none` | vaep |
-| Stats & ops | `player_term_vaep_stats` | 92,267 | 117 | `none` | vaep |
+| Stats & ops | `team_match_vaep_stats` | 52,666 | 333 | `none` | vaep |
+| Stats & ops | `player_match_vaep_stats` | 941,139 | 179 | `none` | vaep |
+| Stats & ops | `team_term_vaep_stats` | 3,743 | 332 | `none` | vaep |
+| Stats & ops | `player_term_vaep_stats` | 92,267 | 177 | `none` | vaep |
 | Stats & ops | `stat_formulas` | 809 | 11 | `scope, stat_col` |  |
 | Stats & ops | `ingest_log` | 262,018 | 6 | `entity, key` |  |
