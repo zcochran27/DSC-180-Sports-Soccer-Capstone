@@ -25,7 +25,7 @@ occur at complementary locations, e.g. (79,36) and (21,64).
 The authors' [open v3 support issue](https://github.com/ML-KULeuven/socceraction/issues/156)
 identifies substantial format changes. The current
 [Wyscout converter source](https://raw.githubusercontent.com/ML-KULeuven/socceraction/master/socceraction/spadl/wyscout.py)
-expects the legacy positions, integer type/subtype, and numeric-tag representation,
+expects the Wyscout v2 positions, integer type/subtype, and numeric-tag representation,
 not our flattened v3 fields. Renaming columns alone is insufficient.
 
 Recommendation: implement an explicit, versioned native-v3 adapter and conversion
