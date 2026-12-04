@@ -1,0 +1,21 @@
+"""Write the two gold tables to MotherDuck (only after the user has reviewed the validation gate).
+
+    store.write(con, match_table, gold)
+"""
+MATCH_TABLE = "wyscout.player_match_adjusted_stats"
+GOLD_TABLE = "wyscout.player_term_gold_stats"
+
+
+def _write(con, frame, name, key):
+    con.register("gold_frame", frame)
+    con.execute(f"CREATE OR REPLACE TABLE {name} AS SELECT * FROM gold_frame")
+    con.unregister("gold_frame")
+    n, unique = con.execute(f"SELECT count(*), count(DISTINCT ({', '.join(key)})) FROM {name}").fetchone()
+    if n != len(frame) or unique != n:
+        raise RuntimeError(f"{name}: wrote {n} rows ({unique} unique keys), expected {len(frame)}")
+    print(f"{name}: {n:,} rows, {frame.shape[1]} columns", flush=True)
+
+
+def write(con, match_table, gold):
+    _write(con, match_table, MATCH_TABLE, ["match_id", "player_id"])
+    _write(con, gold, GOLD_TABLE, ["player_id", "year", "term"])

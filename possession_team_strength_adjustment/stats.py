@@ -106,6 +106,33 @@ PART_OF = [
     ("free_kicks_on_target", "free_kicks", 1), ("direct_free_kicks_on_target", "direct_free_kicks", 1),
 ]
 
+# v4 (accuracy_model.py): these parts are NOT fitted as counts. Their whole keeps its Poisson rate
+# model, the accuracy part / whole gets a logistic model, and part_adj = whole_adj x accuracy_adj, so a
+# part can never exceed its whole. Chain order: shots_on_target is built before goals (goals per shot on
+# target). head_shots, penalties and successful_penalties stay as in v3 (independent fit + PART_OF cap).
+ACCURACY_PAIRS = [
+    ("shots_on_target", "shots"), ("goals", "shots_on_target"),
+    ("successful_passes", "passes"), ("successful_smart_passes", "smart_passes"),
+    ("successful_passes_to_final_third", "passes_to_final_third"), ("successful_crosses", "crosses"),
+    ("successful_forward_passes", "forward_passes"), ("successful_back_passes", "back_passes"),
+    ("successful_through_passes", "through_passes"), ("successful_key_passes", "key_passes"),
+    ("successful_vertical_passes", "vertical_passes"), ("successful_long_passes", "long_passes"),
+    ("successful_progressive_passes", "progressive_passes"),
+    ("successful_lateral_passes", "lateral_passes"),
+    ("successful_dribbles", "dribbles"), ("new_successful_dribbles", "dribbles"),
+    ("successful_defensive_action", "defensive_actions"),
+    ("successful_attacking_actions", "attacking_actions"),
+    ("successful_linkup_plays", "linkup_plays"), ("successful_sliding_tackles", "sliding_tackles"),
+    ("duels_won", "duels"), ("new_duels_won", "duels"),
+    ("defensive_duels_won", "defensive_duels"), ("new_defensive_duels_won", "defensive_duels"),
+    ("offensive_duels_won", "offensive_duels"), ("new_offensive_duels_won", "offensive_duels"),
+    ("aerial_duels_won", "aerial_duels"), ("field_aerial_duels_won", "field_aerial_duels"),
+    ("loose_ball_duels_won", "loose_ball_duels"), ("pressing_duels_won", "pressing_duels"),
+    ("dribbles_against_won", "dribbles_against"),
+    ("free_kicks_on_target", "free_kicks"), ("direct_free_kicks_on_target", "direct_free_kicks"),
+]
+ACCURACY_PARTS = {part for part, _ in ACCURACY_PAIRS}
+
 OWN_EXPOSURE = {"passes", "forward_passes", "progressive_passes", "passes_to_final_third",
                 "long_passes", "received_pass", "touch_in_box", "shots", "shots_on_target",
                 "key_passes", "dribbles", "offensive_duels",
