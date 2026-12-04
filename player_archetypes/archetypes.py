@@ -7,7 +7,7 @@ K sweep (sweep_k), per K:
                   both predicting every row (1 = the same archetypes come back every time)
     min_share     smallest archetype's share of rows
 K is picked by hand (dimensions.CHOSEN_DIM_K); otherwise the suggestion (elbow + stability >= 0.8) is used.
-Hard cap (user, 2026-11-20): at most MAX_K = 8 archetypes per position group.
+Hard cap: at most MAX_K = 8 archetypes per position group.
 
     table = archetypes.sweep_k(Z)
     model, labels, soft = archetypes.fit_labels(Z, k)

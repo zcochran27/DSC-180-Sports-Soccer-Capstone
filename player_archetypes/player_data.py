@@ -5,7 +5,7 @@ Source: the event clusters saved to MotherDuck by event_clustering/export_cluste
     wyscout.cluster_definitions  cluster_id, event_type, position_group, cluster_number, pass_zone, pass_shape
 Those only hold qualifying events (2021-2025 Fall regular season, tournaments removed, known non-GK position).
 
-One profile row = player x season (year) x position group (user choice 2026-11-20). The position group is the
+One profile row = player x season (year) x position group. The position group is the
 group of the EVENT (the position the player had at that moment), so a player who moved from CB to CM during a
 season gets two rows, each built only from the events in that group.
 
@@ -17,7 +17,7 @@ match's minutes are split across groups by the player's share of clustered event
     data = player_data.load_all(con)                  # parquet caches in results/ (con may be None once cached)
     profiles = player_data.build_profiles(data)       # {"rows": ..., "counts": ...}  (FIT_YEARS only)
 
-Since 2026-12-03 the event_clusters table also has 2026 events. build_profiles keeps FIT_YEARS by default, so the
+The event_clusters table also has 2026 events. build_profiles keeps FIT_YEARS by default, so the
 archetypes are fit on the same rows as before; assign.py builds every season with years=None.
 Keep the cluster_locations cache from the fit seasons (it decides the opposition-box aerial cluster).
 """
@@ -36,8 +36,8 @@ GENDERS = event_data.GENDERS
 GROUPS = event_data.OUTFIELD_GROUPS
 EVENT_TYPES = ["shot", "pass", "aerial_duel", "defensive_duel", "offensive_duel"]
 MIN_MINUTES = 270
-# Seasons the archetypes are FIT on (user, 2026-12-03). wyscout.event_clusters also holds 2026 events since
-# then; later seasons are only labelled with the fitted archetypes (assign.py), never used for fitting.
+# Seasons the archetypes are FIT on. wyscout.event_clusters also holds 2026 events;
+# later seasons are only labelled with the fitted archetypes (assign.py), never used for fitting.
 FIT_YEARS = (2021, 2025)
 
 _SEASON_JOIN = f"""

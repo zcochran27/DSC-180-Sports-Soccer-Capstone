@@ -1,4 +1,4 @@
-"""Write the two gold tables to MotherDuck (only after the user has reviewed the validation gate).
+"""Write the two gold tables to MotherDuck (only after the validation gate has been reviewed).
 
     store.write(con, match_table, gold)
 """

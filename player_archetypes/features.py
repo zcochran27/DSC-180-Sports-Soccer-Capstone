@@ -8,7 +8,7 @@ Few events of a type: rows with < MIN_TYPE_EVENTS of a type get the group mean f
 (0 after z-scoring), so a CB with 2 shots is not called a 'long-range shooter'. The volume column still says
 they rarely do it.
 
-Position weights (user, 2026-11-20): how much each event type counts for each position group. dimensions.py
+Position weights: how much each event type counts for each position group. dimensions.py
 rescales them inside each dimension.
 
     group                  pass  def duel  off duel  aerial  shot

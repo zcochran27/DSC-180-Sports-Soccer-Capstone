@@ -1,9 +1,9 @@
-"""Player archetypes: three separate labels per player - offensive, defensive and passing (user, 2026-12-02).
+"""Player archetypes: three separate labels per player - offensive, defensive and passing.
 
     offense   offensive duels + shots + aerial duels in the OPPOSITION box
     defense   defensive duels + all other aerial duels
     passing   pass volume per 90 + pass cluster shares (12 zone x shape clusters), z-scored
-Each player-season-group row gets three labels; there is no combined archetype (user choice).
+Each player-season-group row gets three labels; there is no combined archetype.
 
 Offense / defense features:
     volume columns   per 90 of each event type in the dimension; aerials split into
@@ -15,7 +15,7 @@ Weighting: every column z-scored within gender x group, then multiplied by sqrt(
 variance). Volume columns carry 1/5, cluster shares 4/5. Inside each part every event type gets its position
 weight (features.POSITION_WEIGHTS) rescaled to sum to 1 over the types in that part (aerial_off and aerial_def
 both use the aerial weight). The shot and aerial cluster-share blocks get SHOT_AERIAL_FACTOR = 1/4 of their
-weight before rescaling (user, 2026-12-02: otherwise their 2-5 columns decided the archetypes and the 16 duel
+weight before rescaling (otherwise their 2-5 columns decided the archetypes and the 16 duel
 zones barely mattered), so the duel zones get the rest.
 K: sweep K = 2..8 (archetypes.sweep_k), suggestion = elbow + stability >= 0.8, hand-picked K in CHOSEN_DIM_K.
 Sweeps are saved to results/sweeps/<dimension>.csv.
@@ -35,7 +35,7 @@ ALL_DIMENSIONS = DIMENSIONS + ["passing"]
 VOLUME_SHARE = 1 / 5
 SHOT_AERIAL_FACTOR = 1 / 4                   # factor on the shot / aerial cluster-share weight
 # (dimension, group) -> K for both genders, or (dimension, group, gender) -> K for one gender (checked first).
-# Not listed = use the suggestion. User 2026-12-02: lower K where the suggestion left tiny (1-4%) archetypes.
+# Not listed = use the suggestion. K is lowered where the suggestion left tiny (1-4%) archetypes.
 CHOSEN_DIM_K = {
     ("offense", "Outside Backs"): 3,               # was women 4 (1% leftover), men 7 (three 2% leftovers)
     ("defense", "Center Forwards", "female"): 3,   # was 7 (two 4% leftovers); K 4 is unstable (0.50)

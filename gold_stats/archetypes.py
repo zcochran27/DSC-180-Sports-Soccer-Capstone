@@ -1,8 +1,8 @@
-"""Offense / defense / passing archetypes on the gold player-season table (user, 2026-12-03).
+"""Offense / defense / passing archetypes on the gold player-season table.
 
 The gold row gets the archetypes of its OWN main group (gold `group` = archetype position group). Labels come from
 player_archetypes/assign.py (fit on 2021-2025 rows with >= 270 minutes in the group; other rows get the nearest
-fitted centre), names from player_archetypes/archetype_names.csv (drafted, then edited by the user).
+fitted centre), names from player_archetypes/archetype_names.csv (drafted automatically, then edited by hand).
 Goalkeepers and player-seasons with no clustered events in their main group get NULL.
 
 Columns added:

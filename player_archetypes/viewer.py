@@ -1,4 +1,4 @@
-"""HTML viewer of the archetypes for naming them (user, 2026-12-03). One self-contained file, no server.
+"""HTML viewer of the archetypes for naming them. One self-contained file, no server.
 
 Pick a gender x group x dimension; every archetype of it is shown side by side:
     volume       per 90 of each event type in the dimension vs the group average

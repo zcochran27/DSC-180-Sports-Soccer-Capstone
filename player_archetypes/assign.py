@@ -1,4 +1,4 @@
-"""Archetype labels for every player-season-group row, for the gold table (user, 2026-12-03).
+"""Archetype labels for every player-season-group row, for the gold table.
 
 The archetypes are FIT exactly as in dimensions.py: rows with >= MIN_MINUTES in the group, seasons FIT_YEARS
 (2021-2025). Every other row is LABELLED with those fitted models, never refit:

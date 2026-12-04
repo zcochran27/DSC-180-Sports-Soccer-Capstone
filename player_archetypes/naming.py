@@ -1,4 +1,4 @@
-"""Draft names for the archetypes, kept in an editable CSV (user, 2026-12-03: I draft, the user renames).
+"""Draft names for the archetypes, kept in an editable CSV (names are drafted automatically, then renamed by hand).
 
     names = naming.draft_names(refs, words)      # refs = assign.fit_references(data)
     table = naming.update_csv(names)             # adds new archetypes, KEEPS names already in the CSV
@@ -10,8 +10,7 @@ Draft name = volume word + dimension noun + the zone the archetype uses most mor
     focus        the zone with the largest positive share difference: duel zones for offense / defense (duels
                  count most in the method), pass clusters for passing (plus the pass style from
                  cluster_dictionary.style_summary most above the group). Repeated names get the second zone.
-Left / right in the words -> strong / weak side for every group (right-sided players are mirrored onto the left;
-user, 2026-11-21 / 12-02).
+Left / right in the words -> strong / weak side for every group (right-sided players are mirrored onto the left).
 Description: archetype share, volume per 90 vs the group, and the top positive cluster of each block.
 Fingerprint: share of fit rows + rounded mean of each volume column. If a refit changes it, load_names refuses
 that row until the CSV row is checked again (set reviewed fingerprint = the new one by rerunning update_csv

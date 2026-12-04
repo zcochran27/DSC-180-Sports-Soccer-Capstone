@@ -1,4 +1,4 @@
-"""Context adjustment of VAEP with an additive linear model (user decision 2026-12-03).
+"""Context adjustment of VAEP with an additive linear model.
 
 VAEP can be negative, so the Poisson rate model's multiplicative factor does not apply. Per position group g,
 player i, match m:

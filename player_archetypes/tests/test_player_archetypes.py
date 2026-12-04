@@ -164,7 +164,7 @@ def test_passing_matrix_is_pass_volume_and_pass_clusters():
     assert Z.shape == X.shape and len(rows) == len(X)
 
 
-# ---------- labelling new rows with the fitted archetypes (assign.py, 2026-12-03) ----------
+# ---------- labelling new rows with the fitted archetypes (assign.py) ----------
 
 def test_build_profiles_keeps_fit_years_by_default():
     data = toy_data()
