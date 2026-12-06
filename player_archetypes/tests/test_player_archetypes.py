@@ -195,3 +195,14 @@ def test_memberships_with_fit_temperature_match_default():
     temp = archetypes.membership_temp(model, X)
     again = archetypes.memberships(model, X, temp)
     assert np.allclose(np.sort(soft, axis=1), np.sort(again, axis=1))
+
+
+def test_merge_joins_archetypes_and_sums_memberships():
+    final = archetypes.merge_map(4, {2: 0})
+    assert final.tolist() == [0, 1, 0, 2]
+    labels = np.array([0, 1, 2, 3, 2])
+    soft = np.array([[.4, .1, .3, .2], [.1, .6, .2, .1], [.2, .1, .6, .1], [.1, .1, .1, .7], [.25, .25, .3, .2]])
+    merged, msoft = archetypes.apply_merge(labels, soft, final)
+    assert merged.tolist() == [0, 1, 0, 2, 0]
+    assert np.allclose(msoft[:, 0], soft[:, 0] + soft[:, 2]) and np.allclose(msoft.sum(axis=1), 1)
+    assert archetypes.merge_map(3, {}).tolist() == [0, 1, 2]

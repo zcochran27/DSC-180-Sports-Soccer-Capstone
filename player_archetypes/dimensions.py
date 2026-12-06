@@ -18,6 +18,7 @@ both use the aerial weight). The shot and aerial cluster-share blocks get SHOT_A
 weight before rescaling (otherwise their 2-5 columns decided the archetypes and the 16 duel
 zones barely mattered), so the duel zones get the rest.
 K: sweep K = 2..8 (archetypes.sweep_k), suggestion = elbow + stability >= 0.8, hand-picked K in CHOSEN_DIM_K.
+Archetypes listed in MERGE_DIM are combined after the fit (fit["k"] is the count after merging, fit_k before).
 Sweeps are saved to results/sweeps/<dimension>.csv.
 
     tables = dimensions.run_sweeps(profiles, definitions, locations)
@@ -39,6 +40,13 @@ SHOT_AERIAL_FACTOR = 1 / 4                   # factor on the shot / aerial clust
 CHOSEN_DIM_K = {
     ("offense", "Outside Backs"): 3,               # was women 4 (1% leftover), men 7 (three 2% leftovers)
     ("defense", "Center Forwards", "female"): 3,   # was 7 (two 4% leftovers); K 4 is unstable (0.50)
+}
+# Archetypes merged by hand after the fit (same keys as CHOSEN_DIM_K): {fitted id: fitted id it joins}, using the
+# size-sorted ids at the chosen K. Ids are then counted again from 0. A refit at a lower K does not give the same
+# split (men's CF defense K 3 vs this merge: ARI 0.65), so the fitted archetypes are combined instead.
+MERGE_DIM = {
+    ("defense", "Center Forwards", "male"): {2: 0},   # two low-volume archetypes (central / strong-side flank)
+    ("defense", "Outside Backs", "male"): {3: 0},     # weak-side high pressing (4%) into strong-side high pressing
 }
 # Event types in each dimension: (volume columns, cluster-share blocks)
 PARTS = {"offense": (["offensive_duel", "shot", "aerial_off"], ["offensive_duel", "shot"]),
@@ -154,8 +162,12 @@ def fit_dimension(profiles, definitions, locations, gender, group, dimension):
     key = key if key in CHOSEN_DIM_K else key[:2]
     k = archetypes.chosen_k(archetypes.load_sweep(dimension), key, gender, group, CHOSEN_DIM_K)
     model, labels, soft = archetypes.fit_labels(Z, k)
+    merge = MERGE_DIM.get((dimension, group, gender), MERGE_DIM.get((dimension, group), {}))
+    final = archetypes.merge_map(k, merge)
+    labels, soft = archetypes.apply_merge(labels, soft, final)
     rows = rows.assign(archetype=labels, confidence=soft.max(axis=1))
-    return {"rows": rows, "Z": Z, "X": X, "blocks": blocks, "model": model, "soft": soft, "k": k}
+    return {"rows": rows, "Z": Z, "X": X, "blocks": blocks, "model": model, "soft": soft,
+            "k": soft.shape[1], "fit_k": k, "final": final}
 
 
 def fit_all(profiles, definitions, locations, gender, group):

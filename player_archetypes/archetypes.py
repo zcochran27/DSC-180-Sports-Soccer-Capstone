@@ -60,6 +60,23 @@ def memberships(model, X, temp=None):
     return w / w.sum(axis=1, keepdims=True)
 
 
+def merge_map(k, merge):
+    """Final id per fitted id (0..k-1) after merging: merge = {fitted id: fitted id it joins}. Ids are counted
+    again from 0 in fitted order (the fitted ids are sorted by size, so the merged one keeps the smaller id)."""
+    target = [merge.get(a, a) for a in range(k)]
+    kept = sorted(set(target))
+    return np.array([kept.index(t) for t in target])
+
+
+def apply_merge(labels, soft, final):
+    """Labels and soft memberships with merged archetypes: final = merge_map(...). A merged archetype's
+    membership is the sum of its parts."""
+    out = np.zeros((soft.shape[0], int(final.max()) + 1))
+    for a, f in enumerate(final):
+        out[:, f] += soft[:, a]
+    return final[np.asarray(labels)], out
+
+
 def fit_labels(X, k, seed=SEED):
     """Fit and return (model, labels sorted by size, soft memberships in the same order)."""
     model = fit(X, k, seed)

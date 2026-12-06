@@ -44,7 +44,7 @@ def fit_reference(profiles, definitions, locations, gender, group, dimension):
     _, mapping = archetypes.relabel_by_size(fit["model"].labels_)
     order = [old for old, _ in sorted(mapping.items(), key=lambda kv: kv[1])]
     return {"gender": gender, "group": group, "dimension": dimension, "k": fit["k"],
-            "model": fit["model"], "mapping": mapping, "order": order,
+            "model": fit["model"], "mapping": mapping, "order": order, "final": fit["final"],
             "columns": list(X.columns), "mean": X.mean(axis=0), "sd": X.std(axis=0, ddof=0).replace(0, 1.0),
             "weights": weights, "fills": _fills(profiles, definitions, locations, gender, group, dimension),
             "temp": archetypes.membership_temp(fit["model"], fit["Z"]),
@@ -71,6 +71,7 @@ def assign(rows, ref, profiles, definitions, locations):
     raw = ref["model"].predict(Z)
     labels = np.array([ref["mapping"][int(v)] for v in raw])
     soft = archetypes.memberships(ref["model"], Z, ref["temp"])[:, ref["order"]]
+    labels, soft = archetypes.apply_merge(labels, soft, ref["final"])
     return labels, soft.max(axis=1)
 
 
