@@ -10,7 +10,7 @@ def _write(con, frame, name, key):
     con.register("gold_frame", frame)
     con.execute(f"CREATE OR REPLACE TABLE {name} AS SELECT * FROM gold_frame")
     con.unregister("gold_frame")
-    n, unique = con.execute(f"SELECT count(*), count(DISTINCT ({', '.join(key)})) FROM {name}").fetchone()
+    n, unique = con.execute(f"SELECT count(*), count(DISTINCT ({', '.join(f'"{k}"' for k in key)})) FROM {name}").fetchone()
     if n != len(frame) or unique != n:
         raise RuntimeError(f"{name}: wrote {n} rows ({unique} unique keys), expected {len(frame)}")
     print(f"{name}: {n:,} rows, {frame.shape[1]} columns", flush=True)
