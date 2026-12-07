@@ -124,6 +124,14 @@ isn't used. Deploys run from your machine, because the export needs the local `p
 Each deploy builds the app and uploads `dist/`. To let someone else in, edit the Access policy. No
 redeploy is needed.
 
+**Shared watchlist.** On the hosted site the watchlist is one list for the whole team. It's stored in a
+Cloudflare D1 database (`recruiting-dashboard`) and served by `web/functions/api/watchlist.ts`, and each star
+records the email of whoever added it. Locally (`npm run dev`) there is no backend, so the watchlist stays in
+the browser as before. The first time someone opens the hosted site, their browser's old stars are copied
+into the team list. The table is created by `web/migrations/`. On a new Cloudflare account, create the
+database with `npx wrangler d1 create recruiting-dashboard`, put its id in `wrangler.toml`, then run
+`npx wrangler d1 migrations apply recruiting-dashboard --remote`.
+
 Limits: Cloudflare Pages accepts files of at most 25 MiB. The biggest data file, `players_female.json`,
 is about 21 MB now. If an export grows past the limit, the deploy fails and names the file.
 

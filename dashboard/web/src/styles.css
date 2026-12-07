@@ -228,3 +228,7 @@ ul.top { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
 .no-data { margin-top: 20px; }
 .no-data h2 { margin-bottom: 2px; }
 .badge.no-data-badge { color: var(--muted); background: #F3F4F6; border: 1px solid var(--line); }
+
+/* Shared watchlist */
+.watch-error { margin-bottom: 12px; }
+.added-by { color: #B45309; }
