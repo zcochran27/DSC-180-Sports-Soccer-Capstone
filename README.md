@@ -40,6 +40,7 @@ use in player profiling, recruiting and game planning will be developed in Quart
 | Event clustering: shots, passes, aerial and ground duels grouped into event types per position group | [`event_clustering/`](event_clustering/README.md) |
 | Player archetypes: offense / defense / passing archetypes from the event clusters | [`player_archetypes/`](player_archetypes/README.md) |
 | Recruiting table: every adjustment applied per player-season | [`gold_stats/`](gold_stats/README.md) |
+| Coach dashboard (React): player finder, similar players, profiles, archetypes, event types | [`dashboard/`](dashboard/README.md) |
 
 ## Setup
 
@@ -70,7 +71,7 @@ writes and how the rollup combines competitions.
 
 ## Run order
 
-Each step reads what the steps before it wrote. Steps 3, 4, 9 and 10 are Quarter 2 work; step 3 is also needed
+Each step reads what the steps before it wrote. Steps 3, 4, 9, 10 and 11 are Quarter 2 work; step 3 is also needed
 by the Quarter 1 pass, duel and VAEP phase stats. Notebooks keep slow steps and database writes behind
 `RUN_` / `WRITE_` switches that are off by default.
 
@@ -85,6 +86,7 @@ by the Quarter 1 pass, duel and VAEP phase stats. Notebooks keep slow steps and 
 8. `low_minute_player_analysis/`: notebooks 00-02 (ridge vs raw per 90).
 9. `event_clustering/`: `notebooks/clusters.ipynb` writes `wyscout.event_clusters`; then `player_archetypes/`.
 10. `gold_stats/`: notebooks 00-03 build and write the recruiting tables.
+11. `dashboard/`: `python -m dashboard.export`, then the React app in `dashboard/web/` (see its README).
 
 Tests: `python -m pytest <folder>/tests` for the folders that have a `tests/` folder, `python -m pytest ratings`,
 and `python -m unittest discover -s vaep/tests -t .` for VAEP.

@@ -14,3 +14,9 @@ results/
 
 # local report-figure scratch
 Claude outputs/
+
+# dashboard: node packages, build output and the exported data (Wyscout data stays out of git)
+dashboard/web/node_modules/
+dashboard/web/dist/
+dashboard/web/public/data/
+dashboard/web/*.tsbuildinfo
