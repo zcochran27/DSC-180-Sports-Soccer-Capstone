@@ -88,6 +88,7 @@ export default function Finder({ ctx }: { ctx: Ctx }) {
   const [minHeight, setMinHeight] = useState(0);
   const [hideEst, setHideEst] = useState(false);
   const [conference, setConference] = useState("");
+  const [team, setTeam] = useState("");
   const [query, setQuery] = useState("");
   const hasTransfers = !!meta.transfers;
   const [statusSetting, setStatuses] = useStatusFilter();
@@ -107,6 +108,20 @@ export default function Finder({ ctx }: { ctx: Ctx }) {
   const conferences = useMemo(
     () => [...new Set(data.rows.filter((p) => p.year === year).map((p) => p.conference).filter(Boolean) as string[])].sort(),
     [data, year]);
+  // the team search's suggestions: this season's teams, only the chosen conference's when one is picked
+  const teams = useMemo(
+    () => [...new Set(data.rows.filter((p) => p.year === year && (!conference || p.conference === conference))
+      .map((p) => p.team).filter(Boolean) as string[])].sort(),
+    [data, year, conference]);
+  const teamQuery = team.trim().toLowerCase();
+  const matchesTeam = (name: string | null) => !teamQuery || (name ?? "").toLowerCase().includes(teamQuery);
+  const pickConference = (c: string) => {
+    setConference(c);
+    // keep the team search only if it still matches a team in the new conference
+    const q = team.trim().toLowerCase();
+    if (q && c && !data.rows.some((p) => p.year === year && p.conference === c && (p.team ?? "").toLowerCase().includes(q))) setTeam("");
+    setShown(PAGE);
+  };
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -115,12 +130,13 @@ export default function Finder({ ctx }: { ctx: Ctx }) {
       (!minHeight || p.height === null || p.height >= minHeight) &&
       !(hideEst && p.was_reconstructed) &&
       (!conference || p.conference === conference) &&
+      matchesTeam(p.team) &&
       (statuses.length === 0 || (p.transfer_status !== null && statuses.includes(p.transfer_status))) &&
       (!q || p.name.toLowerCase().includes(q) || (p.team ?? "").toLowerCase().includes(q)) &&
       DIMS.every((d) => arch[d].length === 0 || (p.archetype[d].id !== null && arch[d].includes(p.archetype[d].id!))));
     const sign = sort.desc ? -1 : 1;
     return out.sort((a, b) => sign * ((sortCol.sortValue(a) ?? -1) - (sortCol.sortValue(b) ?? -1)));
-  }, [data, year, group, minMinutes, minHeight, hideEst, conference, statuses, query, arch, sortCol, sort.desc]);
+  }, [data, year, group, minMinutes, minHeight, hideEst, conference, teamQuery, statuses, query, arch, sortCol, sort.desc]);  // eslint-disable-line react-hooks/exhaustive-deps
 
   // players per transfer tag in this season and group (before the other filters), for the chip counts
   const tagCounts = useMemo(() => {
@@ -135,9 +151,10 @@ export default function Finder({ ctx }: { ctx: Ctx }) {
     const q = query.trim().toLowerCase();
     return data.noData.filter((p) => statuses.includes(p.transfer_status) &&
       (noDataGroups(p, data.transfers.get(p.player_id))?.includes(group) ?? true) &&
+      matchesTeam(p.team) &&
       (!q || p.name.toLowerCase().includes(q) || (p.team ?? "").toLowerCase().includes(q)))
       .sort((a, b) => a.name.localeCompare(b.name));
-  }, [data, statuses, year, meta.focus_year, conference, group, query]);
+  }, [data, statuses, year, meta.focus_year, conference, teamQuery, group, query]);  // eslint-disable-line react-hooks/exhaustive-deps
 
   const setGroupAndReset = (g: string) => { setGroup(g); setArch({ offense: [], defense: [], passing: [] }); setShown(PAGE); };
   const toggleArch = (d: Dim, id: number) =>
@@ -209,10 +226,17 @@ export default function Finder({ ctx }: { ctx: Ctx }) {
         </div>
         <label className="check"><input type="checkbox" checked={hideEst} onChange={(e) => setHideEst(e.target.checked)} /> Hide estimated seasons (under 750 min)</label>
         <label className="field">Conference
-          <select value={conference} onChange={(e) => setConference(e.target.value)}>
+          <select value={conference} onChange={(e) => pickConference(e.target.value)}>
             <option value="">All conferences</option>
             {conferences.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
+        </label>
+        <label className="field">Team
+          <input type="search" list="finder-teams" value={team} onChange={(e) => { setTeam(e.target.value); setShown(PAGE); }}
+            placeholder={conference ? `Search ${teams.length} ${conference} teams` : `Search ${teams.length} teams`} />
+          <datalist id="finder-teams">
+            {teams.map((tm) => <option key={tm} value={tm} />)}
+          </datalist>
         </label>
         <label className="field">Name or team
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" />
