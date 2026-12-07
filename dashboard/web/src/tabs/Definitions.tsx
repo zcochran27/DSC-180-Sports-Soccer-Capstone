@@ -7,7 +7,7 @@ import Segmented from "../components/Segmented";
 import { singular } from "../lib/format";
 import Archetypes from "./Archetypes";
 
-type Section = "indexes" | "vaep" | "archetypes" | "glossary";
+type Section = "indexes" | "adjusted" | "vaep" | "archetypes" | "glossary";
 const TIER = ["Not scored", "Minor", "Supporting", "Core"];
 const UNIT: Record<string, string> = { p90: "per 90", pct: "%", rate: "rate" };
 const SHORT: Record<string, string> = {
@@ -26,9 +26,10 @@ export default function Definitions({ ctx }: { ctx: Ctx }) {
           <p className="muted">What the index scores mean and how they are built, the playing-style archetypes, and every stat.</p>
         </div>
         <Segmented label="Section" value={section} onChange={setSection}
-          options={[{ value: "indexes", label: "Indexes" }, { value: "vaep", label: "VAEP" }, { value: "archetypes", label: "Archetypes" }, { value: "glossary", label: "Stat glossary" }]} />
+          options={[{ value: "indexes", label: "Indexes" }, { value: "adjusted", label: "Adjusted stats" }, { value: "vaep", label: "VAEP" }, { value: "archetypes", label: "Archetypes" }, { value: "glossary", label: "Stat glossary" }]} />
       </div>
       {section === "indexes" && <Indexes meta={ctx.meta} />}
+      {section === "adjusted" && <Adjusted />}
       {section === "vaep" && <Vaep />}
       {section === "archetypes" && <Archetypes ctx={ctx} />}
       {section === "glossary" && <Glossary meta={ctx.meta} />}
@@ -104,6 +105,48 @@ function Indexes({ meta }: { meta: Meta }) {
   );
 }
 
+function Adjusted() {
+  return (
+    <>
+      <section className="panel prose">
+        <h2>Adjusted stats: comparing players on a level field</h2>
+        <p>A player's raw numbers depend on who they played and how their team plays. Adjusted stats estimate what the player
+          would produce in an even game, so players from different teams and conferences can be compared fairly.</p>
+        <ul>
+          <li><b>Opponent strength.</b> Numbers put up against strong teams count for more, and numbers against weak teams count
+            for less. Each opponent's strength is its team rating (Elo) going into that game.</li>
+          <li><b>Possession.</b> A player whose team has the ball most of the game gets more chances to pass and shoot and fewer
+            to defend. The adjustment takes that out, so a defender on a team that rarely has the ball isn't over-rated
+            and a playmaker on a dominant team isn't either.</li>
+          <li><b>Home and away.</b> Teams do a little more at home; that edge is removed.</li>
+          <li><b>Short seasons.</b> Seasons of 150–750 minutes (marked <i>est.</i>) are pulled toward what players with similar
+            numbers go on to produce over a full season, so a few hot games don't look like a great season. Seasons under
+            150 minutes have no stats.</li>
+          <li><b>What stays as recorded.</b> Pass and duel success against expected already allow for difficulty, so they are not
+            adjusted again; nor are fouls, cards or goalkeeper stats.</li>
+        </ul>
+        <p><b>How to read it:</b> compare players on the adjusted numbers. Switch to <i>Raw</i> in the top bar to see what was
+          recorded; a big gap between the two usually means the schedule or the team's style made the raw numbers look better
+          (or worse) than the player is.</p>
+      </section>
+      <section className="panel prose">
+        <h2>Opponent strength</h2>
+        <p>How strong the teams a player faced were, on average, in the season shown.</p>
+        <ul>
+          <li><b>Average opponent.</b> The rating (Elo) of each team the player played against, going into that game, averaged
+            over their games and weighted by the minutes they played in each.</li>
+          <li><b>Shown as a percentile.</b> That average is placed among the season's D1 teams: 80 means their opponents were,
+            on average, as strong as a team rated above 80% of D1.</li>
+          <li><b>Context, not a score.</b> It is not part of any index. The adjusted stats already account for opponent strength;
+            this shows how tested the player was.</li>
+        </ul>
+        <p><b>How to read it:</b> a strong player with a high opponent strength has done it against good teams. A strong player
+          with a low one is worth a closer look on video before trusting the numbers.</p>
+      </section>
+    </>
+  );
+}
+
 function Vaep() {
   return (
     <section className="panel prose">
@@ -145,8 +188,8 @@ function Glossary({ meta }: { meta: Meta }) {
         <h2>Stat glossary</h2>
         <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search stats" aria-label="Search stats" />
       </div>
-      <p className="muted small">Per-90 values are context-adjusted (opponent, team, game state) with a low-minute estimate for 150–750 minute
-        seasons; switch to Raw in the top bar for the values as recorded. VAEP = the value an action adds to the team's chance of
+      <p className="muted small">Per-90 values are adjusted for opponent strength, possession and venue, with a low-minute estimate for
+        150–750 minute seasons (see Adjusted stats); switch to Raw in the top bar for the values as recorded. VAEP = the value an action adds to the team's chance of
         scoring minus its chance of conceding.</p>
       <div className="table-box flat">
         <table className="table defs">

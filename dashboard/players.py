@@ -7,6 +7,10 @@
 Percentiles rank a row against the REFERENCE POOL of its gender x position group: 2021-2025 seasons with at least
 POOL_MINUTES minutes. A fixed pool keeps 2026 numbers stable while the 2026 season is still short, and stops
 low-minute seasons from setting the scale. Stats where less is better are flipped so a high percentile is good.
+
+Opponent strength (opponent_strength): the minutes-weighted average pre-match Elo of the teams a player faced in
+their Fall games (opp_elo), and where that sits among the season's D1 teams' average Elo (opp_pct, 0-100): 80 means
+the player's opponents were, on average, as strong as a team better than 80% of D1.
 """
 import re
 
@@ -77,9 +81,52 @@ def load_raw(con, weights):
     return rows[["player_id", "year"] + shown].rename(columns={c: f"raw_{c}" for c in shown})
 
 
+OPPONENT_SQL = """
+    WITH games AS (          -- every Fall game of a player-season (the games its stats come from)
+        SELECT s.player_id, s.year, s.gender, s.minutes,
+               CASE WHEN m.home_team_id = s.team_id THEN m.away_team_elo ELSE m.home_team_elo END AS opp_elo
+        FROM wyscout.player_match_adjusted_stats s JOIN wyscout.matches m ON m.match_id = s.match_id
+        WHERE s.term = 'Fall' AND s.minutes > 0)
+    SELECT player_id, year, any_value(gender) AS gender,
+           sum(opp_elo * minutes) / sum(minutes) AS opp_elo, count(*) AS opp_games
+    FROM games WHERE opp_elo IS NOT NULL GROUP BY player_id, year
+"""
+
+# Each D1 team's average pre-match Elo over its Fall games, per season: the scale opp_pct is read on.
+TEAM_ELO_SQL = """
+    WITH sides AS (
+        SELECT m.match_id, m.season_id, m.comp_id, m.home_team_id AS team_id, m.home_team_elo AS elo FROM wyscout.matches m
+        UNION ALL
+        SELECT m.match_id, m.season_id, m.comp_id, m.away_team_id, m.away_team_elo FROM wyscout.matches m),
+    d1 AS (SELECT DISTINCT team_id, year, gender FROM wyscout.player_term_gold_stats WHERE term = 'Fall')
+    SELECT d1.gender, st.year, s.team_id, avg(s.elo) AS elo
+    FROM sides s
+    JOIN wyscout.season_terms st ON st.season_id = s.season_id AND st.comp_id = s.comp_id
+    JOIN d1 ON d1.team_id = s.team_id AND d1.year = st.year
+    WHERE st.term = 'Fall' AND s.elo IS NOT NULL
+    GROUP BY ALL
+"""
+
+
+def opponent_strength(con):
+    """player_id, year, opp_elo (minutes-weighted average opponent Elo), opp_pct (0-100 among the season's D1
+    teams of the same gender), opp_games."""
+    opp = con.execute(OPPONENT_SQL).df()
+    teams = con.execute(TEAM_ELO_SQL).df()
+    opp["opp_pct"] = np.nan
+    for (g, y), scale in teams.groupby(["gender", "year"]):
+        at = (opp["gender"] == g) & (opp["year"] == y)
+        elos = np.sort(scale["elo"].to_numpy())
+        opp.loc[at, "opp_pct"] = 100 * np.searchsorted(elos, opp.loc[at, "opp_elo"].to_numpy()) / len(elos)
+    opp["opp_pct"] = opp["opp_pct"].round().astype("Int64")
+    opp["opp_elo"] = opp["opp_elo"].round()
+    return opp.drop(columns="gender")
+
+
 def load(con):
-    """Every Fall gold row with bio, team and conference (one query)."""
+    """Every Fall gold row with bio, team, conference and opponent strength."""
     rows = con.execute(gold_sql()).df()
+    rows = rows.merge(opponent_strength(con), on=["player_id", "year"], how="left", validate="one_to_one")
     rows["name"] = rows.apply(display_name, axis=1)
     rows["conference"] = rows["conference"].map(clean_conference)
     photo = rows["photo"].astype("string")

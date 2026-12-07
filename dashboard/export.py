@@ -38,8 +38,8 @@ STAT_DECIMALS = 3
 
 PLAYER_COLUMNS = (["player_id", "year", "gender", "group", "name", "team", "team_logo", "conference", "photo",
                    "height", "weight", "foot", "birth_date", "minutes", "matches", "matches_in_start",
-                   "was_reconstructed", "transfer_status"] + players.ARCHETYPE_COLUMNS)
-TREND_COLUMNS = ["player_id", "year", "group", "team", "minutes", "was_reconstructed"]
+                   "was_reconstructed", "transfer_status", "opp_elo", "opp_pct", "opp_games"] + players.ARCHETYPE_COLUMNS)
+TREND_COLUMNS = ["player_id", "year", "group", "team", "minutes", "was_reconstructed", "opp_pct"]
 TRANSFER_FIELDS = ["source", "status", "event_date", "title", "url", "position", "from_school", "to_school",
                    "from_logo", "to_logo", "level", "eligibility", "statement", "committed", "match_method"]
 NO_DATA_COLUMNS = ["player_id", "name", "photo", "team", "team_logo", "role", "last_year", "transfer_status"]

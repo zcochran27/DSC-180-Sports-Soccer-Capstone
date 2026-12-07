@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import type { Ctx } from "../App";
 import { categoriesFor, DIMS, type Meta, type Player, type TransferEvent, weightText } from "../data";
 import Avatar from "../components/Avatar";
+import { oppTitle, ordinal } from "../components/OppStrength";
 import PercentileBar from "../components/PercentileBar";
 import PlayerSearch from "../components/PlayerSearch";
 import Radar, { radarAxes } from "../components/Radar";
@@ -32,6 +33,7 @@ export default function Profile({ ctx }: { ctx: Ctx }) {
     ["Starts", p.matches_in_start === null ? "—" : String(Math.round(p.matches_in_start)), p.matches_in_start !== null],
     ["Seasons in data", String(trend.length), true],
   ];
+  const oppFact = p.opp_pct === null ? "—" : `${ordinal(p.opp_pct)} pct`;
 
   return (
     <div className="stack">
@@ -58,6 +60,7 @@ export default function Profile({ ctx }: { ctx: Ctx }) {
             {facts.map(([k, v, known]) => (
               <div key={k} className="fact"><span>{k}</span><b className={known ? "" : "muted"}>{v}</b></div>
             ))}
+            <div className="fact" title={oppTitle(p)}><span>Opp. strength</span><b className={p.opp_pct === null ? "muted" : ""}>{oppFact}</b></div>
           </div>
         </div>
         <div className="side">
@@ -115,7 +118,7 @@ export default function Profile({ ctx }: { ctx: Ctx }) {
             <h2>{p.group === "GK" ? "Keeper VAEP" : "VAEP"}/90 percentile by season</h2>
             <div className="trend">
               {trend.map((t) => (
-                <div key={t.year} className="trend-col" title={`${t.year}: ${t.team ?? ""}, ${t.group}, ${Math.round(t.minutes)} min${t.est ? " (estimated)" : ""}`}>
+                <div key={t.year} className="trend-col" title={`${t.year}: ${t.team ?? ""}, ${t.group}, ${Math.round(t.minutes)} min${t.est ? " (estimated)" : ""}${t.oppPct === null ? "" : `, opponent strength ${ordinal(t.oppPct)} pct`}`}>
                   <b>{t.pct ?? "—"}</b>
                   <div style={{ height: `${(t.pct ?? 0) * 1.2}px`, background: t.est ? "#B8C4D6" : BLUE }} />
                   <span>{t.year}</span>

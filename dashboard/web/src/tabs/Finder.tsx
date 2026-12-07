@@ -4,6 +4,7 @@ import type { Ctx } from "../App";
 import { archetypesFor, categoriesFor, type Category, DIMS, type Dim, type Meta, type NoDataPlayer, type Player, type TransferEvent, type TransferStatus } from "../data";
 import Avatar from "../components/Avatar";
 import CategoryBar from "../components/CategoryBar";
+import OppStrength from "../components/OppStrength";
 import PercentileBar from "../components/PercentileBar";
 import Segmented from "../components/Segmented";
 import { downloadCSV, genderLabel, heightText, minutesText } from "../lib/format";
@@ -54,6 +55,13 @@ export function transferLabel(status: Player["transfer_status"], events: Transfe
   return TRANSFER_TAGS.find((t) => t.status === status)?.label ?? null;
 }
 
+// Last column in every view: how strong the player's opponents were (sortable, like the stat columns).
+const OPP_COLUMN: Column = {
+  key: "opp_strength", head: "Opp. strength", sub: "avg opponent",
+  tip: "Average strength of the teams the player faced, weighted by minutes: the percentile of that season's D1 teams. Context, not a score.",
+  sortValue: (p) => p.opp_pct, cell: (p) => <OppStrength p={p} />,
+};
+
 // A table column: a category score, or one stat of a category (its percentile).
 interface Column { key: string; head: string; sub: string; tip: string; sortValue: (p: Player) => number | null; cell: (p: Player) => ReactNode }
 
@@ -93,7 +101,7 @@ export default function Finder({ ctx }: { ctx: Ctx }) {
 
   const cats = categoriesFor(meta, group);
   const viewName = view === SCORES || cats.some((c) => c.name === view) ? view : SCORES;
-  const columns = useMemo(() => makeColumns(meta, cats, viewName), [meta, group, viewName]);  // eslint-disable-line react-hooks/exhaustive-deps
+  const columns = useMemo(() => [...makeColumns(meta, cats, viewName), OPP_COLUMN], [meta, group, viewName]);  // eslint-disable-line react-hooks/exhaustive-deps
   const sortCol = columns.find((c) => c.key === sort.stat) ?? columns[0];
   const sortStat = sortCol.key;
   const conferences = useMemo(
@@ -138,11 +146,13 @@ export default function Finder({ ctx }: { ctx: Ctx }) {
 
   const exportCSV = () => {
     const header = ["name", "team", "conference", "transfer", "group", "year", "minutes", "estimated", "height_cm",
+      "opp_strength_pct", "avg_opponent_elo",
       "offense_archetype", "defense_archetype", "passing_archetype",
       ...cats.map((c) => `${c.name} score`),
       ...cats.flatMap((c) => c.stats.flatMap((s) => [meta.stats[s].label, `${meta.stats[s].label} pct`]))];
     downloadCSV(`players_${gender}_${group.replace(/\s/g, "_")}_${year}.csv`, header, rows.map((p) => [
       p.name, p.team, p.conference, transferLabel(p.transfer_status, data.transfers.get(p.player_id)) ?? "", p.group, p.year, Math.round(p.minutes), p.was_reconstructed ? "yes" : "no", p.height,
+      p.opp_pct, p.opp_elo,
       p.archetype.offense.name, p.archetype.defense.name, p.archetype.passing.name,
       ...cats.map((c) => p.score[c.name]),
       ...cats.flatMap((c) => c.stats.flatMap((s) => [p.v[s], p.pct[s]])),
