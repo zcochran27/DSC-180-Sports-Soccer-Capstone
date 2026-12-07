@@ -6,9 +6,9 @@ references. Five tabs:
 
 | Tab | What it shows |
 |---|---|
-| Player finder | Filters, in a sidebar that can be hidden to widen the table (transfer status: in portal / committed / confirmed transfer, none picked = everyone; players carry the matching tag in the table, and with a status picked, transfer players without enough minutes for stats are listed under the table as "no data available"; season, position group, offense / defense / passing archetype, minutes, height, estimated seasons, conference, name) and a sortable table of the position group's category scores (hover for the stats behind each), or switch to one category's stats as columns. CSV export with the scores and every stat. |
+| Player finder | Filters, in a sidebar that can be hidden to widen the table (transfer status: in portal / committed / confirmed transfer, none picked = everyone; players carry the matching tag in the table, and with a status picked, transfer players without enough minutes for stats are listed under the table as "no data available"; season, position group, offense / defense / passing archetype, minutes, height, estimated seasons, conference, name) and a sortable table of the position group's category scores plus opponent strength (the average rating of the teams faced, as a percentile of that season's D1 teams) (hover for the stats behind each), or switch to one category's stats as columns. CSV export with the scores and every stat. |
 | Similar players | Pick a reference player (search, or ★ from the watchlist), then rank players of the same position group in one of two modes. **Playing style**: similarity in archetype space, with Ignore / Low / Med / High weights for offense, defense and passing. **Quality**: match = 100 − the weighted average gap between the two players' index scores, with a weight per index and an option to keep only players scoring at least as high; works for keepers too. |
-| Profile | Bio (photo, team, conference, height, weight, foot, age), transfer news (confirmed move or portal announcement, with the source link and the player's statement), archetypes, category radar (the 5 category scores; keepers: their 8 stats; optional comparison player), one card per category with its stats plus style (pass, dribble and duel risk scores, risky-pass share, share of actions per phase), VAEP percentile by season. |
+| Profile | Bio (photo, team, conference, height, weight, foot, age, opponent strength), transfer news (confirmed move or portal announcement, with the source link and the player's statement), archetypes, category radar (the 5 category scores; keepers: their 8 stats; optional comparison player), one card per category with its stats plus style (pass, dribble and duel risk scores, risky-pass share, share of actions per phase), VAEP percentile by season. |
 | Watchlist | Players starred (☆) in the finder or on a profile, kept in the browser, grouped by position with their category scores; tick two for a side-by-side comparison (overlaid radar, each category's stats as paired percentile bars). Players from different positions can be compared on the stats they share, with a warning that each is ranked within their own position. |
 | Event types | One player's events by event cluster, drawn like the archetype viewer: a pitch per event type, size = share, colour = more / less than the group (or the player's archetypes), plus most above / below and pass style. |
 | Definitions | How the five indexes are built and each position's index weights (tier, stability, weight per stat); what VAEP is; the archetype explorer (the archetypes of a gender × group × dimension as in the archetype viewer, and the 2026 players in each); a searchable glossary of every stat. |
@@ -93,5 +93,46 @@ From the repo root:
 
 The exported data is Wyscout data: `web/public/data/` and `web/dist/` are in `.gitignore`. Share the built site
 only with people allowed to see the data.
+
+## Hosting on Cloudflare Pages (behind a login)
+
+The site is hosted on Cloudflare Pages, with Cloudflare Access in front of it so only the email addresses
+you allow can open it. Both are free for up to 50 users. GitHub Pages would make the data public, so it
+isn't used. Deploys run from your machine, because the export needs the local `player_archetypes/results/`.
+
+**One-time setup.** Do these steps in this order. The login has to be in place before any data is uploaded.
+
+1. Sign in to Cloudflare from `dashboard/web`: `npx wrangler login` (opens a browser).
+2. Create the empty project. No files are uploaded yet:
+
+       npx wrangler pages project create recruiting-dashboard --production-branch main --force
+
+   It prints the site's address, `https://recruiting-dashboard.pages.dev`, or that name with a suffix if
+   it's taken. The project name stays `recruiting-dashboard`, so use the address from this step
+   below. `--force` keeps it on classic Pages; new wrangler versions otherwise try to make a Worker.
+3. In the Cloudflare dashboard, open **Zero Trust**. The first time, pick a team name and the Free plan.
+   Then go to **Access → Applications → Add an application → Self-hosted** and set:
+   - Application domains: `recruiting-dashboard.pages.dev` and `*.recruiting-dashboard.pages.dev`.
+     The second covers preview deployments.
+   - Policy: action **Allow**. Include either **Emails** (list the people) or **Emails ending in**
+     (e.g. your school's domain).
+   - Login method: **One-time PIN**. Visitors get a code by email, so they need no account.
+4. Open the address in a private window. You should see Cloudflare's login page, not a 404 or the app.
+5. Deploy: `npm run deploy`.
+
+**Updating the site.** Re-run `python -m dashboard.export`, then `npm run deploy` from `dashboard/web`.
+Each deploy builds the app and uploads `dist/`. To let someone else in, edit the Access policy. No
+redeploy is needed.
+
+**Shared watchlist.** On the hosted site the watchlist is one list for the whole team. It's stored in a
+Cloudflare D1 database (`recruiting-dashboard`) and served by `web/functions/api/watchlist.ts`, and each star
+records the email of whoever added it. Locally (`npm run dev`) there is no backend, so the watchlist stays in
+the browser as before. The first time someone opens the hosted site, their browser's old stars are copied
+into the team list. The table is created by `web/migrations/`. On a new Cloudflare account, create the
+database with `npx wrangler d1 create recruiting-dashboard`, put its id in `wrangler.toml`, then run
+`npx wrangler d1 migrations apply recruiting-dashboard --remote`.
+
+Limits: Cloudflare Pages accepts files of at most 25 MiB. The biggest data file, `players_female.json`,
+is about 21 MB now. If an export grows past the limit, the deploy fails and names the file.
 
 Tests: `python -m pytest dashboard/tests` (the export checks are skipped until the export has run).

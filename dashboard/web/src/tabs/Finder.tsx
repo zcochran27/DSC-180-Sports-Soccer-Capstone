@@ -4,6 +4,7 @@ import type { Ctx } from "../App";
 import { archetypesFor, categoriesFor, type Category, DIMS, type Dim, type Meta, type NoDataPlayer, type Player, type TransferEvent, type TransferStatus } from "../data";
 import Avatar from "../components/Avatar";
 import CategoryBar from "../components/CategoryBar";
+import OppStrength from "../components/OppStrength";
 import PercentileBar from "../components/PercentileBar";
 import Segmented from "../components/Segmented";
 import { downloadCSV, genderLabel, heightText, minutesText } from "../lib/format";
@@ -54,6 +55,13 @@ export function transferLabel(status: Player["transfer_status"], events: Transfe
   return TRANSFER_TAGS.find((t) => t.status === status)?.label ?? null;
 }
 
+// Last column in every view: how strong the player's opponents were (sortable, like the stat columns).
+const OPP_COLUMN: Column = {
+  key: "opp_strength", head: "Opp. strength", sub: "avg opponent",
+  tip: "Average strength of the teams the player faced, weighted by minutes: the percentile of that season's D1 teams. Context, not a score.",
+  sortValue: (p) => p.opp_pct, cell: (p) => <OppStrength p={p} />,
+};
+
 // A table column: a category score, or one stat of a category (its percentile).
 interface Column { key: string; head: string; sub: string; tip: string; sortValue: (p: Player) => number | null; cell: (p: Player) => ReactNode }
 
@@ -80,6 +88,7 @@ export default function Finder({ ctx }: { ctx: Ctx }) {
   const [minHeight, setMinHeight] = useState(0);
   const [hideEst, setHideEst] = useState(false);
   const [conference, setConference] = useState("");
+  const [team, setTeam] = useState("");
   const [query, setQuery] = useState("");
   const hasTransfers = !!meta.transfers;
   const [statusSetting, setStatuses] = useStatusFilter();
@@ -93,12 +102,26 @@ export default function Finder({ ctx }: { ctx: Ctx }) {
 
   const cats = categoriesFor(meta, group);
   const viewName = view === SCORES || cats.some((c) => c.name === view) ? view : SCORES;
-  const columns = useMemo(() => makeColumns(meta, cats, viewName), [meta, group, viewName]);  // eslint-disable-line react-hooks/exhaustive-deps
+  const columns = useMemo(() => [...makeColumns(meta, cats, viewName), OPP_COLUMN], [meta, group, viewName]);  // eslint-disable-line react-hooks/exhaustive-deps
   const sortCol = columns.find((c) => c.key === sort.stat) ?? columns[0];
   const sortStat = sortCol.key;
   const conferences = useMemo(
     () => [...new Set(data.rows.filter((p) => p.year === year).map((p) => p.conference).filter(Boolean) as string[])].sort(),
     [data, year]);
+  // the team search's suggestions: this season's teams, only the chosen conference's when one is picked
+  const teams = useMemo(
+    () => [...new Set(data.rows.filter((p) => p.year === year && (!conference || p.conference === conference))
+      .map((p) => p.team).filter(Boolean) as string[])].sort(),
+    [data, year, conference]);
+  const teamQuery = team.trim().toLowerCase();
+  const matchesTeam = (name: string | null) => !teamQuery || (name ?? "").toLowerCase().includes(teamQuery);
+  const pickConference = (c: string) => {
+    setConference(c);
+    // keep the team search only if it still matches a team in the new conference
+    const q = team.trim().toLowerCase();
+    if (q && c && !data.rows.some((p) => p.year === year && p.conference === c && (p.team ?? "").toLowerCase().includes(q))) setTeam("");
+    setShown(PAGE);
+  };
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -107,12 +130,13 @@ export default function Finder({ ctx }: { ctx: Ctx }) {
       (!minHeight || p.height === null || p.height >= minHeight) &&
       !(hideEst && p.was_reconstructed) &&
       (!conference || p.conference === conference) &&
+      matchesTeam(p.team) &&
       (statuses.length === 0 || (p.transfer_status !== null && statuses.includes(p.transfer_status))) &&
       (!q || p.name.toLowerCase().includes(q) || (p.team ?? "").toLowerCase().includes(q)) &&
       DIMS.every((d) => arch[d].length === 0 || (p.archetype[d].id !== null && arch[d].includes(p.archetype[d].id!))));
     const sign = sort.desc ? -1 : 1;
     return out.sort((a, b) => sign * ((sortCol.sortValue(a) ?? -1) - (sortCol.sortValue(b) ?? -1)));
-  }, [data, year, group, minMinutes, minHeight, hideEst, conference, statuses, query, arch, sortCol, sort.desc]);
+  }, [data, year, group, minMinutes, minHeight, hideEst, conference, teamQuery, statuses, query, arch, sortCol, sort.desc]);  // eslint-disable-line react-hooks/exhaustive-deps
 
   // players per transfer tag in this season and group (before the other filters), for the chip counts
   const tagCounts = useMemo(() => {
@@ -127,9 +151,10 @@ export default function Finder({ ctx }: { ctx: Ctx }) {
     const q = query.trim().toLowerCase();
     return data.noData.filter((p) => statuses.includes(p.transfer_status) &&
       (noDataGroups(p, data.transfers.get(p.player_id))?.includes(group) ?? true) &&
+      matchesTeam(p.team) &&
       (!q || p.name.toLowerCase().includes(q) || (p.team ?? "").toLowerCase().includes(q)))
       .sort((a, b) => a.name.localeCompare(b.name));
-  }, [data, statuses, year, meta.focus_year, conference, group, query]);
+  }, [data, statuses, year, meta.focus_year, conference, teamQuery, group, query]);  // eslint-disable-line react-hooks/exhaustive-deps
 
   const setGroupAndReset = (g: string) => { setGroup(g); setArch({ offense: [], defense: [], passing: [] }); setShown(PAGE); };
   const toggleArch = (d: Dim, id: number) =>
@@ -138,11 +163,13 @@ export default function Finder({ ctx }: { ctx: Ctx }) {
 
   const exportCSV = () => {
     const header = ["name", "team", "conference", "transfer", "group", "year", "minutes", "estimated", "height_cm",
+      "opp_strength_pct", "avg_opponent_elo",
       "offense_archetype", "defense_archetype", "passing_archetype",
       ...cats.map((c) => `${c.name} score`),
       ...cats.flatMap((c) => c.stats.flatMap((s) => [meta.stats[s].label, `${meta.stats[s].label} pct`]))];
     downloadCSV(`players_${gender}_${group.replace(/\s/g, "_")}_${year}.csv`, header, rows.map((p) => [
       p.name, p.team, p.conference, transferLabel(p.transfer_status, data.transfers.get(p.player_id)) ?? "", p.group, p.year, Math.round(p.minutes), p.was_reconstructed ? "yes" : "no", p.height,
+      p.opp_pct, p.opp_elo,
       p.archetype.offense.name, p.archetype.defense.name, p.archetype.passing.name,
       ...cats.map((c) => p.score[c.name]),
       ...cats.flatMap((c) => c.stats.flatMap((s) => [p.v[s], p.pct[s]])),
@@ -199,10 +226,17 @@ export default function Finder({ ctx }: { ctx: Ctx }) {
         </div>
         <label className="check"><input type="checkbox" checked={hideEst} onChange={(e) => setHideEst(e.target.checked)} /> Hide estimated seasons (under 750 min)</label>
         <label className="field">Conference
-          <select value={conference} onChange={(e) => setConference(e.target.value)}>
+          <select value={conference} onChange={(e) => pickConference(e.target.value)}>
             <option value="">All conferences</option>
             {conferences.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
+        </label>
+        <label className="field">Team
+          <input type="search" list="finder-teams" value={team} onChange={(e) => { setTeam(e.target.value); setShown(PAGE); }}
+            placeholder={conference ? `Search ${teams.length} ${conference} teams` : `Search ${teams.length} teams`} />
+          <datalist id="finder-teams">
+            {teams.map((tm) => <option key={tm} value={tm} />)}
+          </datalist>
         </label>
         <label className="field">Name or team
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" />

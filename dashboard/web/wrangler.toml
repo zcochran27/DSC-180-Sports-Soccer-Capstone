@@ -1,0 +1,12 @@
+# Cloudflare Pages project for the dashboard (deploy with `npm run deploy`; setup steps in ../README.md).
+# The site holds Wyscout data: put Cloudflare Access in front of it before the first deploy.
+name = "recruiting-dashboard"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-12-01"
+
+# The shared watchlist (functions/api/watchlist.ts). Tables: migrations/, applied with
+#   npx wrangler d1 migrations apply recruiting-dashboard --remote
+[[d1_databases]]
+binding = "DB"
+database_name = "recruiting-dashboard"
+database_id = "4c9941ee-f726-42d6-af58-dcad08180ab2"

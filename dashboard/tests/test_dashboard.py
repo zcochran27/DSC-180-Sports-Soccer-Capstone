@@ -124,6 +124,19 @@ def test_players_export():
         assert not df[["name", "team"]].isna().any().any()
 
 
+def test_opponent_strength_export():
+    for g in ("female", "male"):
+        p = _load(f"players_{g}.json")
+        df = pd.DataFrame(p["rows"], columns=p["cols"])
+        assert df["opp_pct"].notna().all() and df["opp_pct"].between(0, 100).all()
+        # a percentile of D1 teams: player-seasons spread across the scale, centred near the middle
+        assert 35 < df["opp_pct"].median() < 65 and df["opp_pct"].quantile(0.9) - df["opp_pct"].quantile(0.1) > 30
+        # teams in the same conference and season face similar schedules: opponent strength varies more between
+        # conferences than within them
+        within = df.groupby(["year", "conference"])["opp_pct"].std().mean()
+        assert within < df["opp_pct"].std()
+
+
 def test_events_export():
     e = _load("events_female_central-midfielders.json")
     share = np.array(e["share"], dtype=float)

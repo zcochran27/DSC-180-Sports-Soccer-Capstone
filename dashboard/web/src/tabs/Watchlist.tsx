@@ -1,4 +1,4 @@
-// Watchlist: the starred players (kept in this browser), grouped by position, and a side-by-side comparison of two
+// Watchlist: the starred players (the team's shared list, or this browser's when there is no backend), grouped by position, and a side-by-side comparison of two
 // of them: overlaid radar plus each category's stats as paired bars. Players from different position groups can be
 // compared, but only on the stats they share, and each is still ranked against their own position.
 import { useState } from "react";
@@ -7,6 +7,7 @@ import { categoriesFor, type Category, type Meta, type Player, weightText } from
 import Avatar from "../components/Avatar";
 import CategoryBar from "../components/CategoryBar";
 import Radar, { type Axis, radarAxes } from "../components/Radar";
+import type { WatchEntry } from "../lib/watchlist";
 import { BLUE, downloadCSV, genderLabel, minutesText, ORANGE, singular, statValue } from "../lib/format";
 
 export default function Watchlist({ ctx }: { ctx: Ctx }) {
@@ -21,8 +22,9 @@ export default function Watchlist({ ctx }: { ctx: Ctx }) {
 
   const exportCSV = () => {
     const cats = meta.categories;
-    downloadCSV(`watchlist_${gender}.csv`, ["name", "team", "conference", "group", "year", "minutes", ...cats.map((c) => `${c} score`)],
-      players.map((p) => [p.name, p.team, p.conference, p.group, p.year, Math.round(p.minutes), ...cats.map((c) => p.score[c] ?? null)]));
+    downloadCSV(`watchlist_${gender}.csv`, ["name", "team", "conference", "group", "year", "minutes", ...cats.map((c) => `${c} score`), "added_by", "added_at"],
+      players.map((p) => [p.name, p.team, p.conference, p.group, p.year, Math.round(p.minutes), ...cats.map((c) => p.score[c] ?? null),
+        ctx.watchInfo.get(p.key)?.added_by ?? null, ctx.watchInfo.get(p.key)?.added_at ?? null]));
   };
 
   return (
@@ -30,7 +32,7 @@ export default function Watchlist({ ctx }: { ctx: Ctx }) {
       <div className="head-row">
         <div>
           <h1>Watchlist</h1>
-          <p className="muted">{players.length} {genderLabel(gender).toLowerCase()} player-season{players.length === 1 ? "" : "s"} · saved in this browser
+          <p className="muted">{players.length} {genderLabel(gender).toLowerCase()} player-season{players.length === 1 ? "" : "s"} · {ctx.sharedWatchlist ? "shared with everyone signed in" : "saved in this browser"}
             {hidden > 0 && ` · ${hidden} more on the ${gender === "female" ? "men's" : "women's"} list`}</p>
         </div>
         {players.length > 0 && <button type="button" className="btn" onClick={exportCSV}>Export CSV</button>}
@@ -73,6 +75,7 @@ export default function Watchlist({ ctx }: { ctx: Ctx }) {
                               <button type="button" className="link strong" onClick={() => ctx.openProfile(p)}>{p.name}</button>
                               {p.was_reconstructed && <span className="badge est" title="150–750 minutes: low-minute ridge estimate">est.</span>}
                               <div className="muted small">{p.team ?? "—"} · {p.conference ?? "—"}</div>
+                              <AddedBy entry={ctx.watchInfo.get(p.key)} />
                             </div>
                           </div>
                         </td>
@@ -97,6 +100,14 @@ export default function Watchlist({ ctx }: { ctx: Ctx }) {
       {pair.length === 1 && <p className="muted">Tick one more player to compare with {pair[0].name}.</p>}
     </div>
   );
+}
+
+// "Added by Sam · Dec 7" on the shared list (the name is the part of the email before the @).
+function AddedBy({ entry }: { entry?: WatchEntry }) {
+  if (!entry?.added_by) return null;
+  const who = entry.added_by.split("@")[0];
+  const when = entry.added_at ? new Date(entry.added_at).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "";
+  return <div className="muted small added-by" title={`${entry.added_by}${entry.added_at ? ` · ${new Date(entry.added_at).toLocaleString()}` : ""}`}>★ {who}{when && ` · ${when}`}</div>;
 }
 
 // A category for the comparison: same group → the group's category; different groups → only the stats both have.
