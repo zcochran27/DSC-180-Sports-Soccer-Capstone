@@ -20,3 +20,4 @@ dashboard/web/node_modules/
 dashboard/web/dist/
 dashboard/web/public/data/
 dashboard/web/*.tsbuildinfo
+dashboard/web/.wrangler/

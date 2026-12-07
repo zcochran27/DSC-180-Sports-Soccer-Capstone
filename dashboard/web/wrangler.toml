@@ -1,0 +1,5 @@
+# Cloudflare Pages project for the dashboard (deploy with `npm run deploy`; setup steps in ../README.md).
+# The site holds Wyscout data: put Cloudflare Access in front of it before the first deploy.
+name = "recruiting-dashboard"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-12-01"

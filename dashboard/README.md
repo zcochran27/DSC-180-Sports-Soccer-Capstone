@@ -94,4 +94,37 @@ From the repo root:
 The exported data is Wyscout data: `web/public/data/` and `web/dist/` are in `.gitignore`. Share the built site
 only with people allowed to see the data.
 
+## Hosting on Cloudflare Pages (behind a login)
+
+The site is hosted on Cloudflare Pages, with Cloudflare Access in front of it so only the email addresses
+you allow can open it. Both are free for up to 50 users. GitHub Pages would make the data public, so it
+isn't used. Deploys run from your machine, because the export needs the local `player_archetypes/results/`.
+
+**One-time setup.** Do these steps in this order. The login has to be in place before any data is uploaded.
+
+1. Sign in to Cloudflare from `dashboard/web`: `npx wrangler login` (opens a browser).
+2. Create the empty project. No files are uploaded yet:
+
+       npx wrangler pages project create recruiting-dashboard --production-branch main --force
+
+   It prints the site's address, `https://recruiting-dashboard.pages.dev`, or that name with a suffix if
+   it's taken. The project name stays `recruiting-dashboard`, so use the address from this step
+   below. `--force` keeps it on classic Pages; new wrangler versions otherwise try to make a Worker.
+3. In the Cloudflare dashboard, open **Zero Trust**. The first time, pick a team name and the Free plan.
+   Then go to **Access → Applications → Add an application → Self-hosted** and set:
+   - Application domains: `recruiting-dashboard.pages.dev` and `*.recruiting-dashboard.pages.dev`.
+     The second covers preview deployments.
+   - Policy: action **Allow**. Include either **Emails** (list the people) or **Emails ending in**
+     (e.g. your school's domain).
+   - Login method: **One-time PIN**. Visitors get a code by email, so they need no account.
+4. Open the address in a private window. You should see Cloudflare's login page, not a 404 or the app.
+5. Deploy: `npm run deploy`.
+
+**Updating the site.** Re-run `python -m dashboard.export`, then `npm run deploy` from `dashboard/web`.
+Each deploy builds the app and uploads `dist/`. To let someone else in, edit the Access policy. No
+redeploy is needed.
+
+Limits: Cloudflare Pages accepts files of at most 25 MiB. The biggest data file, `players_female.json`,
+is about 21 MB now. If an export grows past the limit, the deploy fails and names the file.
+
 Tests: `python -m pytest dashboard/tests` (the export checks are skipped until the export has run).
