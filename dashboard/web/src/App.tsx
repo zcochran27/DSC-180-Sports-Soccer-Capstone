@@ -7,6 +7,7 @@ import Profile from "./tabs/Profile";
 import Definitions from "./tabs/Definitions";
 import EventTypes from "./tabs/EventTypes";
 import Watchlist from "./tabs/Watchlist";
+import { useWatchlist, type WatchEntry } from "./lib/watchlist";
 
 export type Tab = "finder" | "similar" | "profile" | "watchlist" | "events" | "definitions";
 const TABS: { id: Tab; label: string }[] = [
@@ -27,6 +28,8 @@ export interface Ctx {
   selected: Player | null;                 // the player of the profile and event-types tabs
   reference: Player | null;                // the reference of the similar-players tab
   shortlist: string[];
+  watchInfo: Map<string, WatchEntry>;     // who starred each player and when (shared list only)
+  sharedWatchlist: boolean;                // true: the team's list on the server; false: this browser's
   openProfile: (p: Player) => void;
   openSimilar: (p: Player) => void;
   openEvents: (p: Player) => void;
@@ -34,8 +37,6 @@ export interface Ctx {
   toggleShortlist: (p: Player) => void;
   archetypeTarget: { group: string; dim: Dim; id: number } | null;
 }
-
-const SHORTLIST_KEY = "recruiting-shortlist-v1";
 
 export default function App() {
   const { data: meta, error } = useJSON<Meta>("meta.json");
@@ -47,8 +48,8 @@ export default function App() {
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [referenceKey, setReferenceKey] = useState<string | null>(null);
   const [archetypeTarget, setArchetypeTarget] = useState<Ctx["archetypeTarget"]>(null);
-  const [shortlist, setShortlist] = useState<string[]>(() => JSON.parse(localStorage.getItem(SHORTLIST_KEY) ?? "[]"));
-  useEffect(() => localStorage.setItem(SHORTLIST_KEY, JSON.stringify(shortlist)), [shortlist]);
+  const watch = useWatchlist();
+  const shortlist = watch.keys;
   useEffect(() => { setSelectedKey(null); setReferenceKey(null); setArchetypeTarget(null); }, [gender]);
 
   if (error) return <main className="page"><div className="notice">Could not load the data: {error}</div></main>;
@@ -58,12 +59,12 @@ export default function App() {
     meta, data, gender, version,
     selected: selectedKey ? data.byKey.get(selectedKey) ?? null : null,
     reference: referenceKey ? data.byKey.get(referenceKey) ?? null : null,
-    shortlist, archetypeTarget,
+    shortlist, archetypeTarget, watchInfo: watch.info, sharedWatchlist: watch.shared,
     openProfile: (p) => { setSelectedKey(p.key); setTab("profile"); scrollTo(0, 0); },
     openSimilar: (p) => { setReferenceKey(p.key); setTab("similar"); scrollTo(0, 0); },
     openEvents: (p) => { setSelectedKey(p.key); setTab("events"); scrollTo(0, 0); },
     openArchetype: (group, dim, id) => { setArchetypeTarget({ group, dim, id }); setTab("definitions"); scrollTo(0, 0); },
-    toggleShortlist: (p) => setShortlist((s) => (s.includes(p.key) ? s.filter((k) => k !== p.key) : [...s, p.key])),
+    toggleShortlist: (p) => watch.toggle(p.key),
   };
 
   return (
@@ -80,10 +81,11 @@ export default function App() {
             options={[{ value: "final", label: "Adjusted" }, { value: "raw", label: "Raw" }]} />
           <Segmented label="Gender" value={gender} onChange={setGender}
             options={[{ value: "female", label: "Women" }, { value: "male", label: "Men" }]} />
-          <button type="button" className="shortlist-count" title="Open the watchlist (kept in this browser)" onClick={() => setTab("watchlist")}>★ {shortlist.length}</button>
+          <button type="button" className="shortlist-count" title={watch.shared ? "Open the team watchlist (shared with everyone signed in)" : "Open the watchlist (kept in this browser)"} onClick={() => setTab("watchlist")}>★ {shortlist.length}</button>
         </div>
       </nav>
       <main className="page">
+        {watch.error && <div className="notice watch-error">{watch.error} <button type="button" className="link" onClick={watch.dismissError}>Dismiss</button></div>}
         {tab === "finder" && <Finder ctx={ctx} />}
         {tab === "similar" && <Similar ctx={ctx} />}
         {tab === "profile" && <Profile ctx={ctx} />}
