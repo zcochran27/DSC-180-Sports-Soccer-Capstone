@@ -60,6 +60,9 @@ export interface Player {
   matches_in_start: number | null;
   was_reconstructed: boolean;
   transfer_status: TransferStatus | null;
+  opp_elo: number | null;      // minutes-weighted average pre-match Elo of the teams faced
+  opp_pct: number | null;      // that average as a percentile (0-100) of the season's D1 teams
+  opp_games: number | null;
   archetype: Record<Dim, { name: string | null; id: number | null; confidence: number | null }>;
   archetype_low_minutes: boolean | null;
   archetype_source: string | null;
@@ -70,7 +73,7 @@ export interface Player {
   versions: Record<Version, { v: Record<string, number | null>; pct: Record<string, number | null>; score: Record<string, number | null> }>;
 }
 
-export interface TrendPoint { year: number; group: string; team: string | null; minutes: number; est: boolean; pct: number | null; pctBy: Record<Version, number | null> }
+export interface TrendPoint { year: number; group: string; team: string | null; minutes: number; est: boolean; pct: number | null; pctBy: Record<Version, number | null>; oppPct: number | null }
 
 // A transfer player in Wyscout with no rows in the exported seasons (too few minutes): shown as "no data available"
 export interface NoDataPlayer {
@@ -154,6 +157,7 @@ export function parsePlayers(file: PlayersFile, meta: Meta): PlayerData {
       height: get("height"), weight: get("weight"), foot: get("foot"), birth_date: get("birth_date"),
       minutes: get("minutes"), matches: get("matches"), matches_in_start: get("matches_in_start"),
       was_reconstructed: get("was_reconstructed"), transfer_status: get("transfer_status") ?? null,
+      opp_elo: get("opp_elo") ?? null, opp_pct: get("opp_pct") ?? null, opp_games: get("opp_games") ?? null,
       archetype: { offense: arch("offense"), defense: arch("defense"), passing: arch("passing") },
       archetype_low_minutes: get("archetype_low_minutes"), archetype_source: get("archetype_source"), ...versions.final, versions,
     };
@@ -166,6 +170,7 @@ export function parsePlayers(file: PlayersFile, meta: Meta): PlayerData {
       year: r[tIdx.year] as number, group: r[tIdx.group] as string, team: r[tIdx.team] as string | null,
       minutes: r[tIdx.minutes] as number, est: r[tIdx.was_reconstructed] as boolean, pct: r[tIdx.trend_pct] as number | null,
       pctBy: { final: r[tIdx.trend_pct] as number | null, raw: (r[tIdx.raw_trend_pct] ?? null) as number | null },
+      oppPct: (r[tIdx.opp_pct] ?? null) as number | null,
     };
     if (!trend.has(id)) trend.set(id, []);
     trend.get(id)!.push(point);
