@@ -10,6 +10,11 @@ Reads MotherDuck (gold table, players, teams, conferences) and the archetype cac
     events_<gender>_<group>.json       event types per row + group / archetype averages (event-types tab)
     archetypes_<gender>_<group>.json   the archetype viewer's panels (archetype explorer)
 
+players_<gender>.json also carries each player's transfer status and news (transfers schema, written by
+python -m transfers.run); without that schema the export still works and nobody is marked as a transfer.
+Transfer players in Wyscout with no rows in EXPORT_YEARS (e.g. too few minutes) go in its "no_data" table, so the
+finder can list them as "no data available".
+
 Needs MOTHERDUCK_TOKEN in .env, and the player_archetypes caches (run gold_stats/notebooks/03_archetypes.ipynb
 first; it writes archetype_refs.pkl and the 2026 event clusters).
 """
@@ -33,8 +38,11 @@ STAT_DECIMALS = 3
 
 PLAYER_COLUMNS = (["player_id", "year", "gender", "group", "name", "team", "team_logo", "conference", "photo",
                    "height", "weight", "foot", "birth_date", "minutes", "matches", "matches_in_start",
-                   "was_reconstructed"] + players.ARCHETYPE_COLUMNS)
+                   "was_reconstructed", "transfer_status"] + players.ARCHETYPE_COLUMNS)
 TREND_COLUMNS = ["player_id", "year", "group", "team", "minutes", "was_reconstructed"]
+TRANSFER_FIELDS = ["source", "status", "event_date", "title", "url", "position", "from_school", "to_school",
+                   "from_logo", "to_logo", "level", "eligibility", "statement", "committed", "match_method"]
+NO_DATA_COLUMNS = ["player_id", "name", "photo", "team", "team_logo", "role", "last_year", "transfer_status"]
 
 
 def slug(text):
@@ -108,6 +116,50 @@ def meta(rows):
     }
 
 
+def load_transfers(con):
+    """(status per player_id, transfer events, info for meta.json). Empty when transfers.run has not been run."""
+    import duckdb
+    try:
+        status = con.execute("SELECT player_id, status AS transfer_status FROM transfers.player_transfer_status").df()
+        events = con.execute("SELECT * FROM transfers.player_transfer_events "
+                             "ORDER BY player_id, event_date DESC NULLS LAST").df()
+        updated = con.execute("SELECT greatest((SELECT max(last_seen) FROM transfers.tds_transfers), "
+                              "(SELECT max(scraped_at) FROM transfers.fieldlevel_announcements))").fetchone()[0]
+    except duckdb.CatalogException:
+        empty = pd.DataFrame({"player_id": pd.Series(dtype="int64"), "transfer_status": pd.Series(dtype=object)})
+        return empty, empty[["player_id"]], None
+    from transfers.match import PORTAL_DAYS
+    return status, events, {"updated": _clean(updated), "portal_days": PORTAL_DAYS}
+
+
+def transfer_people(con):
+    """Bio of every linked transfer player: name, photo, latest Wyscout roster team and season, role, status."""
+    people = con.execute("""
+        WITH latest AS (
+            SELECT ps.player_id, arg_max(ps.team_id, st.year) AS team_id, max(st.year) AS last_year
+            FROM wyscout.player_seasons ps
+            JOIN wyscout.season_terms st ON st.season_id = ps.season_id AND st.comp_id = ps.comp_id
+            GROUP BY ps.player_id)
+        SELECT s.player_id, s.gender, s.status AS transfer_status, p.first_name, p.last_name, p.short_name,
+               p.image_url AS photo, nullif(p.role_name, '') AS role, l.last_year, t.name AS team,
+               t.image_url AS team_logo
+        FROM transfers.player_transfer_status s
+        JOIN wyscout.players p ON p.player_id = s.player_id
+        LEFT JOIN latest l ON l.player_id = s.player_id
+        LEFT JOIN wyscout.teams t ON t.team_id = l.team_id""").df()
+    people["name"] = [players.display_name(r) for r in people.to_dict("records")]
+    people["photo"] = people["photo"].where(~people["photo"].fillna("").str.contains(players.DEFAULT_PHOTO), None)
+    return people
+
+
+def transfer_events(events, player_ids):
+    """{player_id: [event, ...]} (newest first) for the players in one file."""
+    part = events[events["player_id"].isin(set(player_ids))]
+    return {str(int(pid)): [{k: _clean(v) for k, v in zip(TRANSFER_FIELDS, row)}
+                            for row in grp[TRANSFER_FIELDS].itertuples(index=False)]
+            for pid, grp in part.groupby("player_id")}
+
+
 def run(con=None, verbose=True):
     from low_minute_player_analysis import common
     con = con or common.connect()
@@ -123,7 +175,12 @@ def run(con=None, verbose=True):
     assert not raw.duplicated(["player_id", "year"]).any()
     rows = rows.merge(raw, on=["player_id", "year"], how="left", validate="one_to_one")
     rows = round_stats(rows)
-    write("meta.json", {**meta(rows), "index_weights": weights})
+    say("transfers ...")
+    status, transfer_rows, transfer_info = load_transfers(con)
+    rows = rows.merge(status, on="player_id", how="left", validate="many_to_one")
+    rows["transfer_status"] = rows["transfer_status"].astype(object).where(rows["transfer_status"].notna(), None)
+    people = transfer_people(con) if transfer_info else pd.DataFrame(columns=NO_DATA_COLUMNS + ["gender"])
+    write("meta.json", {**meta(rows), "index_weights": weights, "transfers": transfer_info})
 
     pct_cols = [f"pct_{s}" for s in sg.STATS]
     shown_cols = list(sg.STATS) + pct_cols + [sg.score_column(c) for c in sg.CATEGORIES]
@@ -134,9 +191,15 @@ def run(con=None, verbose=True):
         for pre in ("", "raw_"):
             trend[f"{pre}trend_pct"] = np.where(trend["group"] == "GK", trend[f"{pre}pct_{sg.TREND_STAT_GK}"],
                                                 trend[f"{pre}pct_{sg.TREND_STAT}"])
-        path = write(f"players_{g}.json", {**table(part, cols),
-                                           "trend": table(trend, TREND_COLUMNS + ["trend_pct", "raw_trend_pct"])})
-        say(f"  {path.name}: {len(part):,} rows ({(part['year'] == FOCUS_YEAR).sum():,} in {FOCUS_YEAR})")
+        no_data = people[(people["gender"] == g) & ~people["player_id"].isin(part["player_id"])]
+        path = write(f"players_{g}.json", {
+            **table(part, cols),
+            "trend": table(trend, TREND_COLUMNS + ["trend_pct", "raw_trend_pct"]),
+            "transfers": transfer_events(transfer_rows, pd.concat([part["player_id"], no_data["player_id"]])),
+            "no_data": table(no_data, NO_DATA_COLUMNS)})
+        n_transfer = part.loc[part["transfer_status"].notna(), "player_id"].nunique()
+        say(f"  {path.name}: {len(part):,} rows ({(part['year'] == FOCUS_YEAR).sum():,} in {FOCUS_YEAR}), "
+            f"{n_transfer} transfer players with data, {len(no_data)} without")
 
     say("archetype caches: loading ...")
     data = player_data.load_all(con)
