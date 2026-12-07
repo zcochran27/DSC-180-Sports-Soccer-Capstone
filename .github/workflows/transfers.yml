@@ -1,0 +1,48 @@
+# Daily: scrape TopDrawerSoccer transfer trackers and FieldLevel portal announcements into MotherDuck
+# (schema "transfers") and link them to Wyscout players. The dashboard picks them up on the next
+# `python -m dashboard.export`.
+#
+# Needs the repository secret MOTHERDUCK_TOKEN. Optional repository variable MOTHERDUCK_DB (default wyscout_dev).
+name: transfers
+
+on:
+  schedule:
+    - cron: "0 14 * * *"            # 14:00 UTC, about 7 am Pacific
+  workflow_dispatch:
+    inputs:
+      full:
+        description: "Read every FieldLevel listing page (backfill), not just the new ones"
+        type: boolean
+        default: false
+
+concurrency:
+  group: transfers
+  cancel-in-progress: false
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      MOTHERDUCK_TOKEN: ${{ secrets.MOTHERDUCK_TOKEN }}
+      MOTHERDUCK_DB: ${{ vars.MOTHERDUCK_DB || 'wyscout_dev' }}
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-transfers.txt
+
+      - name: Install
+        run: |
+          pip install -r requirements-transfers.txt
+          python -m playwright install --with-deps chromium
+
+      - name: Check the secret
+        run: test -n "$MOTHERDUCK_TOKEN" || (echo "Add the MOTHERDUCK_TOKEN repository secret" && exit 1)
+
+      - name: Scrape and match
+        run: python -m transfers.run ${{ inputs.full && '--full' || '' }}

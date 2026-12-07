@@ -1,7 +1,7 @@
 // Player finder (design A1): filters on the left; columns = the category scores, or one category's stats.
 import { type ReactNode, useMemo, useState } from "react";
 import type { Ctx } from "../App";
-import { archetypesFor, categoriesFor, type Category, DIMS, type Dim, type Meta, type Player } from "../data";
+import { archetypesFor, categoriesFor, type Category, DIMS, type Dim, type Meta, type NoDataPlayer, type Player, type TransferEvent, type TransferStatus } from "../data";
 import Avatar from "../components/Avatar";
 import CategoryBar from "../components/CategoryBar";
 import PercentileBar from "../components/PercentileBar";
@@ -15,6 +15,44 @@ const HEIGHTS: { label: string; cm: number }[] = [
 const PAGE = 100;
 const SCORES = "Scores";
 const FILTERS_KEY = "finder-filters";
+const STATUS_KEY = "finder-transfer-status";
+
+// The transfer tags, in filter order. Players without transfer news have no tag.
+export const TRANSFER_TAGS: { status: TransferStatus; label: string; tip: string }[] = [
+  { status: "portal", label: "In portal", tip: "Posted a FieldLevel transfer portal announcement that is still up, and has not committed" },
+  { status: "committed", label: "Committed", tip: "FieldLevel shows the player has committed to a new school" },
+  { status: "confirmed", label: "Confirmed transfer", tip: "Listed on a TopDrawerSoccer transfer tracker: the move is announced" },
+];
+
+// The transfer-status filter (none ticked = every player), kept in localStorage.
+function useStatusFilter(): [TransferStatus[], (v: TransferStatus[]) => void] {
+  const [value, setValue] = useState<TransferStatus[]>(() => {
+    try { return JSON.parse(localStorage.getItem(STATUS_KEY) ?? "[]"); } catch { return []; }
+  });
+  return [value, (v) => { localStorage.setItem(STATUS_KEY, JSON.stringify(v)); setValue(v); }];
+}
+
+// Position groups a player with no data could belong to: from the Wyscout role, else the transfer listing's position.
+const ROLE_GROUPS: Record<string, string[]> = {
+  Goalkeeper: ["GK"], Defender: ["Center Backs", "Outside Backs"],
+  Midfielder: ["Central Midfielders", "Attacking Midfielders"], Forward: ["Wingers", "Center Forwards"],
+};
+const POSITION_ROLES: Record<string, string> = { GK: "Goalkeeper", D: "Defender", M: "Midfielder", F: "Forward" };
+
+function noDataGroups(p: NoDataPlayer, events: TransferEvent[] | undefined): string[] | null {
+  if (p.role && ROLE_GROUPS[p.role]) return ROLE_GROUPS[p.role];
+  const codes = (events ?? []).flatMap((e) => (e.position ?? "").split(/[\/,\s]+/)).filter((c) => POSITION_ROLES[c]);
+  return codes.length ? codes.flatMap((c) => ROLE_GROUPS[POSITION_ROLES[c]]) : null;     // null: could be any group
+}
+
+/** The tag text for a player's transfer status: in the portal, committed, or a confirmed move (with where to). */
+export function transferLabel(status: Player["transfer_status"], events: TransferEvent[] | undefined): string | null {
+  if (status === "confirmed") {
+    const to = events?.find((e) => e.status === "confirmed" && e.to_school)?.to_school;
+    return to ? `Transfer → ${to}` : "Transfer";
+  }
+  return TRANSFER_TAGS.find((t) => t.status === status)?.label ?? null;
+}
 
 // A table column: a category score, or one stat of a category (its percentile).
 interface Column { key: string; head: string; sub: string; tip: string; sortValue: (p: Player) => number | null; cell: (p: Player) => ReactNode }
@@ -43,6 +81,10 @@ export default function Finder({ ctx }: { ctx: Ctx }) {
   const [hideEst, setHideEst] = useState(false);
   const [conference, setConference] = useState("");
   const [query, setQuery] = useState("");
+  const hasTransfers = !!meta.transfers;
+  const [statusSetting, setStatuses] = useStatusFilter();
+  const statuses = hasTransfers ? statusSetting : [];
+  const toggleStatus = (st: TransferStatus) => { setStatuses(statuses.includes(st) ? statuses.filter((x) => x !== st) : [...statuses, st]); setShown(PAGE); };
   const [sort, setSort] = useState<{ stat: string; desc: boolean }>({ stat: "", desc: true });
   const [shown, setShown] = useState(PAGE);
   const [view, setView] = useState(SCORES);
@@ -65,11 +107,29 @@ export default function Finder({ ctx }: { ctx: Ctx }) {
       (!minHeight || p.height === null || p.height >= minHeight) &&
       !(hideEst && p.was_reconstructed) &&
       (!conference || p.conference === conference) &&
+      (statuses.length === 0 || (p.transfer_status !== null && statuses.includes(p.transfer_status))) &&
       (!q || p.name.toLowerCase().includes(q) || (p.team ?? "").toLowerCase().includes(q)) &&
       DIMS.every((d) => arch[d].length === 0 || (p.archetype[d].id !== null && arch[d].includes(p.archetype[d].id!))));
     const sign = sort.desc ? -1 : 1;
     return out.sort((a, b) => sign * ((sortCol.sortValue(a) ?? -1) - (sortCol.sortValue(b) ?? -1)));
-  }, [data, year, group, minMinutes, minHeight, hideEst, conference, query, arch, sortCol, sort.desc]);
+  }, [data, year, group, minMinutes, minHeight, hideEst, conference, statuses, query, arch, sortCol, sort.desc]);
+
+  // players per transfer tag in this season and group (before the other filters), for the chip counts
+  const tagCounts = useMemo(() => {
+    const n: Record<string, number> = {};
+    for (const p of data.rows) if (p.year === year && p.group === group && p.transfer_status) n[p.transfer_status] = (n[p.transfer_status] ?? 0) + 1;
+    return n;
+  }, [data, year, group]);
+
+  // transfer players in Wyscout without stats in this export: listed under the table when a transfer tag is picked
+  const noData = useMemo(() => {
+    if (statuses.length === 0 || year !== meta.focus_year || conference) return [];
+    const q = query.trim().toLowerCase();
+    return data.noData.filter((p) => statuses.includes(p.transfer_status) &&
+      (noDataGroups(p, data.transfers.get(p.player_id))?.includes(group) ?? true) &&
+      (!q || p.name.toLowerCase().includes(q) || (p.team ?? "").toLowerCase().includes(q)))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [data, statuses, year, meta.focus_year, conference, group, query]);
 
   const setGroupAndReset = (g: string) => { setGroup(g); setArch({ offense: [], defense: [], passing: [] }); setShown(PAGE); };
   const toggleArch = (d: Dim, id: number) =>
@@ -77,12 +137,12 @@ export default function Finder({ ctx }: { ctx: Ctx }) {
   const sortBy = (stat: string) => setSort((s) => ({ stat, desc: s.stat === stat ? !s.desc : true }));
 
   const exportCSV = () => {
-    const header = ["name", "team", "conference", "group", "year", "minutes", "estimated", "height_cm",
+    const header = ["name", "team", "conference", "transfer", "group", "year", "minutes", "estimated", "height_cm",
       "offense_archetype", "defense_archetype", "passing_archetype",
       ...cats.map((c) => `${c.name} score`),
       ...cats.flatMap((c) => c.stats.flatMap((s) => [meta.stats[s].label, `${meta.stats[s].label} pct`]))];
     downloadCSV(`players_${gender}_${group.replace(/\s/g, "_")}_${year}.csv`, header, rows.map((p) => [
-      p.name, p.team, p.conference, p.group, p.year, Math.round(p.minutes), p.was_reconstructed ? "yes" : "no", p.height,
+      p.name, p.team, p.conference, transferLabel(p.transfer_status, data.transfers.get(p.player_id)) ?? "", p.group, p.year, Math.round(p.minutes), p.was_reconstructed ? "yes" : "no", p.height,
       p.archetype.offense.name, p.archetype.defense.name, p.archetype.passing.name,
       ...cats.map((c) => p.score[c.name]),
       ...cats.flatMap((c) => c.stats.flatMap((s) => [p.v[s], p.pct[s]])),
@@ -96,6 +156,18 @@ export default function Finder({ ctx }: { ctx: Ctx }) {
           <span className="strong">Filters</span>
           <button type="button" className="btn small" onClick={toggleFilters} title="Hide the filters to widen the table">« Hide</button>
         </div>
+        {hasTransfers ? (
+          <div className="field transfer-filter">Transfer status
+            <div className="chips">
+              {TRANSFER_TAGS.map((t) => (
+                <button key={t.status} type="button" className={`chip tag-chip ${t.status}`} title={t.tip} aria-pressed={statuses.includes(t.status)} onClick={() => toggleStatus(t.status)}>
+                  {t.label} <span className="chip-count">{tagCounts[t.status] ?? 0}</span>
+                </button>
+              ))}
+            </div>
+            <p className="muted small hint">None picked: every player. Portal and committed: FieldLevel announcements; confirmed: TopDrawerSoccer transfer trackers{meta.transfers?.updated ? ` (updated ${meta.transfers.updated.slice(0, 10)})` : ""}.</p>
+          </div>
+        ) : <p className="muted small">No transfer data in this export (run python -m transfers.run, then the export).</p>}
         <label className="field">Season
           <select value={year} onChange={(e) => { setYear(Number(e.target.value)); setShown(PAGE); }}>
             {[...meta.years].reverse().map((y) => <option key={y} value={y}>Fall {y}</option>)}
@@ -141,7 +213,7 @@ export default function Finder({ ctx }: { ctx: Ctx }) {
         <div className="head-row">
           <div>
             <h1>Player finder</h1>
-            <p className="muted">{group} · {genderLabel(gender)} · Fall {year} · {rows.length.toLocaleString()} player-seasons · {ctx.version === "raw" ? <b className="raw-flag">raw stats</b> : "adjusted stats"}</p>
+            <p className="muted">{group} · {genderLabel(gender)} · Fall {year} · {rows.length.toLocaleString()} player-seasons{statuses.length ? ` (${statuses.map((st) => TRANSFER_TAGS.find((t) => t.status === st)!.label.toLowerCase()).join(", ")})` : ""} · {ctx.version === "raw" ? <b className="raw-flag">raw stats</b> : "adjusted stats"}</p>
           </div>
           <div className="row-actions">
             {!filtersOpen && <button type="button" className="btn" onClick={toggleFilters}>Show filters »</button>}
@@ -179,9 +251,12 @@ export default function Finder({ ctx }: { ctx: Ctx }) {
               {rows.slice(0, shown).map((p) => <Row key={p.key} p={p} ctx={ctx} columns={columns} />)}
             </tbody>
           </table>
-          {rows.length === 0 && <p className="empty">No player-seasons match these filters.</p>}
+          {rows.length === 0 && noData.length === 0 && <p className="empty">{statuses.length
+            ? <>No players with this transfer status match the filters. <button type="button" className="link" onClick={() => setStatuses([])}>Clear the transfer filter</button>.</>
+            : "No player-seasons match these filters."}</p>}
         </div>
         {rows.length > shown && <button type="button" className="btn more" onClick={() => setShown((s) => s + PAGE)}>Show {Math.min(PAGE, rows.length - shown)} more</button>}
+        {noData.length > 0 && <NoDataList players={noData} ctx={ctx} />}
       </section>
     </div>
   );
@@ -198,6 +273,7 @@ function Row({ p, ctx, columns }: { p: Player; ctx: Ctx; columns: Column[] }) {
           <div>
             <button type="button" className="link strong" onClick={() => ctx.openProfile(p)}>{p.name}</button>
             {p.was_reconstructed && <span className="badge est" title="150–750 minutes: low-minute ridge estimate">est.</span>}
+            <TransferBadge status={p.transfer_status} events={ctx.data.transfers.get(p.player_id)} />
             <div className="muted small">{p.team ?? "—"} · {p.conference ?? "—"}</div>
           </div>
         </div>
@@ -220,3 +296,47 @@ function Row({ p, ctx, columns }: { p: Player; ctx: Ctx; columns: Column[] }) {
   );
 }
 
+
+function TransferBadge({ status, events }: { status: Player["transfer_status"]; events: TransferEvent[] | undefined }) {
+  const label = transferLabel(status, events);
+  if (!label) return null;
+  const tip = TRANSFER_TAGS.find((t) => t.status === status)?.tip;
+  return <span className={`badge transfer ${status}`} title={tip}>{label}</span>;
+}
+
+// Transfer players who are in Wyscout but have no recruiting-table season in this export (too few minutes).
+function NoDataList({ players, ctx }: { players: NoDataPlayer[]; ctx: Ctx }) {
+  return (
+    <section className="no-data">
+      <h2>Transfer players with no data available <span className="muted">({players.length})</span></h2>
+      <p className="muted small">On a Wyscout roster but without enough minutes for stats, so they are not in the table above.</p>
+      <div className="table-box">
+        <table className="table">
+          <tbody>
+            {players.map((p) => {
+              const events = ctx.data.transfers.get(p.player_id);
+              const e = events?.[0];
+              return (
+                <tr key={p.player_id}>
+                  <td>
+                    <div className="who">
+                      <Avatar name={p.name} photo={p.photo} />
+                      <div>
+                        <span className="strong">{p.name}</span>
+                        <span className="badge no-data-badge">No data available</span>
+                        <TransferBadge status={p.transfer_status} events={events} />
+                        <div className="muted small">{p.team ?? "—"}{p.last_year ? ` · roster ${p.last_year}` : ""}{p.role ? ` · ${p.role}` : ""}</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="small">{e ? <>{e.from_school ?? "—"} → {e.to_school ?? (e.status === "portal" ? "open" : "—")}</> : "—"}</td>
+                  <td className="small">{e?.url && <a href={e.url} target="_blank" rel="noreferrer">{e.source === "tds" ? "TopDrawerSoccer" : "FieldLevel"} ↗</a>}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}

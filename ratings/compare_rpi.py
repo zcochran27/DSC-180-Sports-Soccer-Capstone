@@ -7,7 +7,6 @@ Nov. 3, 2026). Both files are saved in ratings/reference/. Our ratings only use 
 `as_of`. School names are matched to Wyscout team names; schools that cannot be matched are
 listed in the table (team_id is empty).
 """
-import re
 from pathlib import Path
 
 import pandas as pd
@@ -15,97 +14,13 @@ from scipy.stats import kendalltau, spearmanr
 
 from ratings.data import connect, load_matches
 from ratings.matchup import fit_model, rankings
+from transfers.schools import ABBREVIATIONS, ALIASES, match_teams, normalize  # noqa: F401 (re-exported)
 
 REFERENCE_DIR = Path(__file__).parent / "reference"
 REFERENCES = {  # name -> csv file with columns: rank, school
     "rpi": REFERENCE_DIR / "ncaa_rpi_men_2026-11-03.csv",
     "shortlistr": REFERENCE_DIR / "shortlistr_men_2026fall.csv",
 }
-
-# Short forms that appear in school names. Expanded on both sides before comparing.
-ABBREVIATIONS = {"st": "state", "fla": "florida", "ga": "georgia", "col": "college", "ky": "kentucky",
-                 "ill": "illinois", "ind": "indiana", "ark": "arkansas", "conn": "connecticut",
-                 "mich": "michigan", "mich.": "michigan", "n": "north", "s": "south"}
-
-# School name in the ranking -> start of the team name in Wyscout.
-# Only needed where the two names are too different to match automatically.
-ALIASES = {
-    "boston u": "boston university",
-    "boston university": "boston",
-    "cal state bakersfield": "csu bakersfield",
-    "cal state fullerton": "cal st fullerton",
-    "cal state northridge": "csun",
-    "central conn st": "ccsu",
-    "central conn state": "central connecticut",
-    "central connecticut": "ccsu",
-    "col of charleston": "charleston",
-    "east tennessee state": "etsu",
-    "etsu": "east tennessee",
-    "fdu": "fairleigh dickinson",
-    "fgcu": "florida gulf coast",
-    "fla atlantic": "fau",
-    "florida atlantic": "fau",
-    "florida gulf coast": "fgcu",
-    "ga southern": "georgia southern",
-    "iu indy": "iu indianapolis",
-    "iupui": "iu indianapolis",
-    "james madison": "jmu",
-    "kansas city": "umkc",
-    "lmu ca": "loyola marymount",
-    "loyola maryland": "loyola greyhounds",
-    "loyola marymount": "lmu",
-    "massachusetts": "umass",
-    "niu": "northern illinois",
-    "northern kentucky": "nku",
-    "northern ky": "nku",
-    "purdue fort wayne": "ipfw",
-    "queens nc": "queens",
-    "saint marys": "st marys",
-    "saint marys ca": "saint marys",
-    "seattle u": "seattle",
-    "south fla": "usf",
-    "south florida": "usf",
-    "southern illinois edwardsville": "siue",
-    "southern ind": "southern indiana",
-    "st johns ny": "st johns",
-    "ualbany": "albany",
-    "uiw": "incarnate word",
-    "unc greensboro": "uncg",
-    "unc wilmington": "uncw",
-    "west florida argos": "west florida",
-}
-
-
-def normalize(name, expand=True):
-    """Lowercase a school name, drop punctuation, and (optionally) spell out abbreviations."""
-    name = name.lower().replace("&", "and")
-    name = re.sub(r"[().'`]", "", name)
-    name = name.replace("-", " ")
-    words = name.split()
-    if expand:
-        words = [ABBREVIATIONS.get(word, word) for word in words]
-    return " ".join(words)
-
-
-def match_teams(schools, teams):
-    """Match each school name to a team id. Returns {school: team_id}; unmatched schools are left out.
-
-    A Wyscout team is a candidate when its name equals the school name or starts with it
-    (e.g. "duke" matches "duke blue devils"). If several teams are candidates we pick the one
-    with the fewest words, then the one that played the most matches this season.
-    """
-    teams = teams.assign(clean_name=teams["name"].map(normalize))
-    matched = {}
-    for school in schools:
-        key = normalize(ALIASES.get(normalize(school, expand=False), school))
-        is_candidate = teams["clean_name"].map(lambda n: n == key or n.startswith(key + " "))
-        candidates = teams[is_candidate]
-        if candidates.empty:
-            continue
-        candidates = candidates.assign(n_words=candidates["clean_name"].str.split().str.len())
-        best = candidates.sort_values(["n_words", "played"], ascending=[True, False]).iloc[0]
-        matched[school] = int(best["team_id"])
-    return matched
 
 
 def compare(model_name, as_of, year, matches=None, con=None, ref="rpi"):

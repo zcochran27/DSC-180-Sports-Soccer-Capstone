@@ -28,6 +28,16 @@ export interface Meta {
   group_slugs: Record<string, string>;
   archetypes: ArchetypeDef[];
   pool_medians: Record<string, Record<string, number | null>>;
+  transfers?: { updated: string | null; portal_days: number } | null;   // null: transfer data not exported
+}
+
+// portal: a FieldLevel "open to transfer" announcement that is still up, not committed; committed: FieldLevel shows a
+// commitment; confirmed: on a TopDrawerSoccer transfer tracker. An event can also be "withdrawn" (taken down).
+export type TransferStatus = "portal" | "committed" | "confirmed";
+export interface TransferEvent {
+  source: "tds" | "fieldlevel"; status: TransferStatus | "withdrawn"; event_date: string | null; title: string | null; url: string | null;
+  position: string | null; from_school: string | null; to_school: string | null; from_logo: string | null; to_logo: string | null;
+  level: string | null; eligibility: string | null; statement: string | null; committed: boolean | null; match_method: string;
 }
 
 export interface Player {
@@ -49,6 +59,7 @@ export interface Player {
   matches: number;
   matches_in_start: number | null;
   was_reconstructed: boolean;
+  transfer_status: TransferStatus | null;
   archetype: Record<Dim, { name: string | null; id: number | null; confidence: number | null }>;
   archetype_low_minutes: boolean | null;
   archetype_source: string | null;
@@ -61,7 +72,18 @@ export interface Player {
 
 export interface TrendPoint { year: number; group: string; team: string | null; minutes: number; est: boolean; pct: number | null; pctBy: Record<Version, number | null> }
 
-export interface PlayerData { rows: Player[]; byKey: Map<string, Player>; trend: Map<number, TrendPoint[]> }
+// A transfer player in Wyscout with no rows in the exported seasons (too few minutes): shown as "no data available"
+export interface NoDataPlayer {
+  player_id: number; name: string; photo: string | null; team: string | null; team_logo: string | null;
+  role: string | null; last_year: number | null; transfer_status: TransferStatus;
+}
+
+export interface PlayerData {
+  rows: Player[]; byKey: Map<string, Player>; trend: Map<number, TrendPoint[]>;
+  transfers: Map<number, TransferEvent[]>; noData: NoDataPlayer[];
+}
+
+type PlayersFile = Columnar & { trend: Columnar; transfers?: Record<string, TransferEvent[]>; no_data?: Columnar };
 
 interface Columnar { cols: string[]; rows: unknown[][] }
 
@@ -110,7 +132,7 @@ export function useJSON<T>(name: string | null): { data: T | undefined; error: s
   return state.name === name ? { data: state.data, error: state.error } : { data: undefined, error: undefined };
 }
 
-export function parsePlayers(file: Columnar & { trend: Columnar }, meta: Meta): PlayerData {
+export function parsePlayers(file: PlayersFile, meta: Meta): PlayerData {
   const idx = Object.fromEntries(file.cols.map((c, i) => [c, i]));
   const stats = Object.keys(meta.stats);
   const rows: Player[] = file.rows.map((r) => {
@@ -131,7 +153,7 @@ export function parsePlayers(file: Columnar & { trend: Columnar }, meta: Meta): 
       team: get("team"), team_logo: get("team_logo"), conference: get("conference"), photo: get("photo"),
       height: get("height"), weight: get("weight"), foot: get("foot"), birth_date: get("birth_date"),
       minutes: get("minutes"), matches: get("matches"), matches_in_start: get("matches_in_start"),
-      was_reconstructed: get("was_reconstructed"),
+      was_reconstructed: get("was_reconstructed"), transfer_status: get("transfer_status") ?? null,
       archetype: { offense: arch("offense"), defense: arch("defense"), passing: arch("passing") },
       archetype_low_minutes: get("archetype_low_minutes"), archetype_source: get("archetype_source"), ...versions.final, versions,
     };
@@ -149,11 +171,15 @@ export function parsePlayers(file: Columnar & { trend: Columnar }, meta: Meta): 
     trend.get(id)!.push(point);
   }
   trend.forEach((pts) => pts.sort((a, b) => a.year - b.year));
-  return { rows, byKey: new Map(rows.map((p) => [p.key, p])), trend };
+  const transfers = new Map(Object.entries(file.transfers ?? {}).map(([id, events]) => [Number(id), events]));
+  const noData = file.no_data
+    ? file.no_data.rows.map((r) => Object.fromEntries(file.no_data!.cols.map((c, i) => [c, r[i]])) as unknown as NoDataPlayer)
+    : [];
+  return { rows, byKey: new Map(rows.map((p) => [p.key, p])), trend, transfers, noData };
 }
 
 export function usePlayers(gender: Gender, meta: Meta | undefined): PlayerData | undefined {
-  const { data } = useJSON<Columnar & { trend: Columnar }>(meta ? `players_${gender}.json` : null);
+  const { data } = useJSON<PlayersFile>(meta ? `players_${gender}.json` : null);
   const [parsed, setParsed] = useState<{ gender: Gender; data: PlayerData } | null>(null);
   useEffect(() => {
     if (data && meta) setParsed({ gender, data: parsePlayers(data, meta) });
@@ -185,5 +211,5 @@ export const weightText = (w: number | undefined) => (w === undefined ? "" : `${
 export function withVersion(data: PlayerData, version: Version): PlayerData {
   const rows = data.rows.map((p) => ({ ...p, ...p.versions[version] }));
   const trend = new Map([...data.trend].map(([id, pts]) => [id, pts.map((t) => ({ ...t, pct: t.pctBy[version] }))]));
-  return { rows, byKey: new Map(rows.map((p) => [p.key, p])), trend };
+  return { rows, byKey: new Map(rows.map((p) => [p.key, p])), trend, transfers: data.transfers, noData: data.noData };
 }

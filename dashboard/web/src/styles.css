@@ -203,3 +203,28 @@ ul.top { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
 .gap { margin-top: 2px; }
 .gap.up { color: #15803D; }
 .gap.down { color: #B91C1C; }
+
+/* transfer tags: in portal (available) orange, committed grey, confirmed move green, taken down muted */
+.badge.transfer.portal, .tag.transfer.portal { color: #fff; background: #C2410C; }
+.badge.transfer.committed, .tag.transfer.committed { color: #374151; background: #E5E7EB; }
+.badge.transfer.confirmed, .tag.transfer.confirmed { color: #fff; background: #15803D; }
+.badge.transfer.withdrawn { color: var(--muted); background: #F3F4F6; text-decoration: line-through; }
+.chip.tag-chip .chip-count { font-size: 11.5px; opacity: .75; margin-left: 2px; }
+.chip.tag-chip.portal[aria-pressed="true"] { background: #C2410C; border-color: #C2410C; }
+.chip.tag-chip.committed[aria-pressed="true"] { background: #4B5563; border-color: #4B5563; }
+.chip.tag-chip.confirmed[aria-pressed="true"] { background: #15803D; border-color: #15803D; }
+.tag.transfer { font-weight: 600; }
+.transfer-filter { gap: 2px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.transfer-filter .check:has(input:disabled) { color: var(--muted); cursor: default; }
+.transfers-panel h2 { margin-top: 0; }
+.transfer-event { padding: 10px 0; border-top: 1px solid var(--line); }
+.transfer-event:first-of-type { border-top: 0; padding-top: 0; }
+.transfer-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.transfer-head .badge { margin-left: 0; }
+.transfer-move { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.statement summary { cursor: pointer; color: var(--blue); font-size: 13px; margin-top: 6px; }
+.statement p { white-space: pre-line; color: var(--ink2); margin: 6px 0 0; max-width: 80ch; }
+.transfer-filter .hint { margin: 2px 0 0; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--muted); font-size: 12.5px; }
+.no-data { margin-top: 20px; }
+.no-data h2 { margin-bottom: 2px; }
+.badge.no-data-badge { color: var(--muted); background: #F3F4F6; border: 1px solid var(--line); }

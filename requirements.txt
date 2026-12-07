@@ -11,3 +11,5 @@ jupyter>=1.0
 catboost>=1.2
 pyarrow>=14
 pytest>=8
+beautifulsoup4>=4.12
+playwright>=1.45

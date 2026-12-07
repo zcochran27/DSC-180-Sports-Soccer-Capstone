@@ -41,6 +41,7 @@ use in player profiling, recruiting and game planning will be developed in Quart
 | Player archetypes: offense / defense / passing archetypes from the event clusters | [`player_archetypes/`](player_archetypes/README.md) |
 | Recruiting table: every adjustment applied per player-season | [`gold_stats/`](gold_stats/README.md) |
 | Coach dashboard (React): player finder, similar players, profiles, archetypes, event types | [`dashboard/`](dashboard/README.md) |
+| Transfer news: TopDrawerSoccer transfer trackers and FieldLevel portal announcements, scraped daily and linked to Wyscout players | [`transfers/`](transfers/README.md) |
 
 ## Setup
 
@@ -86,7 +87,8 @@ by the Quarter 1 pass, duel and VAEP phase stats. Notebooks keep slow steps and 
 8. `low_minute_player_analysis/`: notebooks 00-02 (ridge vs raw per 90).
 9. `event_clustering/`: `notebooks/clusters.ipynb` writes `wyscout.event_clusters`; then `player_archetypes/`.
 10. `gold_stats/`: notebooks 00-03 build and write the recruiting tables.
-11. `dashboard/`: `python -m dashboard.export`, then the React app in `dashboard/web/` (see its README).
+11. `transfers/`: `python -m transfers.run --full` once; after that the daily GitHub Action keeps it current.
+12. `dashboard/`: `python -m dashboard.export`, then the React app in `dashboard/web/` (see its README).
 
 Tests: `python -m pytest <folder>/tests` for the folders that have a `tests/` folder, `python -m pytest ratings`,
 and `python -m unittest discover -s vaep/tests -t .` for VAEP.
