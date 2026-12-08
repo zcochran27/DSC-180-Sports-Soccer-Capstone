@@ -6,6 +6,7 @@ import type { Ctx } from "../App";
 import { categoriesFor, type Category, type Meta, type Player, weightText } from "../data";
 import Avatar from "../components/Avatar";
 import CategoryBar from "../components/CategoryBar";
+import { TransferBadge, transferLabel } from "../components/Transfers";
 import Radar, { type Axis, radarAxes } from "../components/Radar";
 import type { WatchEntry } from "../lib/watchlist";
 import { BLUE, downloadCSV, genderLabel, minutesText, ORANGE, singular, statValue } from "../lib/format";
@@ -22,8 +23,8 @@ export default function Watchlist({ ctx }: { ctx: Ctx }) {
 
   const exportCSV = () => {
     const cats = meta.categories;
-    downloadCSV(`watchlist_${gender}.csv`, ["name", "team", "conference", "group", "year", "minutes", ...cats.map((c) => `${c} score`), "added_by", "added_at"],
-      players.map((p) => [p.name, p.team, p.conference, p.group, p.year, Math.round(p.minutes), ...cats.map((c) => p.score[c] ?? null),
+    downloadCSV(`watchlist_${gender}.csv`, ["name", "team", "conference", "transfer", "group", "year", "minutes", ...cats.map((c) => `${c} score`), "added_by", "added_at"],
+      players.map((p) => [p.name, p.team, p.conference, transferLabel(p.transfer_status, data.transfers.get(p.player_id)) ?? "", p.group, p.year, Math.round(p.minutes), ...cats.map((c) => p.score[c] ?? null),
         ctx.watchInfo.get(p.key)?.added_by ?? null, ctx.watchInfo.get(p.key)?.added_at ?? null]));
   };
 
@@ -54,7 +55,7 @@ export default function Watchlist({ ctx }: { ctx: Ctx }) {
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Compare</th><th>Player</th><th>Season</th><th>Min</th>
+                    <th>Compare</th><th>Player</th><th>Transfer</th><th>Season</th><th>Min</th>
                     {cats.map((c) => <th key={c.name}>{c.name}</th>)}
                     <th />
                   </tr>
@@ -79,6 +80,7 @@ export default function Watchlist({ ctx }: { ctx: Ctx }) {
                             </div>
                           </div>
                         </td>
+                        <td>{p.transfer_status ? <TransferBadge status={p.transfer_status} events={data.transfers.get(p.player_id)} /> : <span className="muted small">—</span>}</td>
                         <td>Fall {p.year}</td>
                         <td className="num">{minutesText(p.minutes)}</td>
                         {cats.map((c) => <td key={c.name}><CategoryBar meta={meta} p={p} c={c} /></td>)}

@@ -8,6 +8,7 @@ import { categoriesFor, DIMS, type Dim, type Player, type SimilarityFile, useJSO
 import Avatar from "../components/Avatar";
 import CategoryBar from "../components/CategoryBar";
 import PlayerSearch from "../components/PlayerSearch";
+import { TransferBadge } from "../components/Transfers";
 import Segmented from "../components/Segmented";
 import { heightText, minutesText, singular } from "../lib/format";
 import { qualityMatch, similarTo } from "../lib/similarity";
@@ -15,6 +16,7 @@ import { qualityMatch, similarTo } from "../lib/similarity";
 type Mode = "style" | "quality";
 const WEIGHTS = [{ value: 0, label: "Ignore" }, { value: 1, label: "Low" }, { value: 2, label: "Med" }, { value: 3, label: "High" }];
 const SHOW = 25;
+const PORTAL_KEY = "similar-portal-only";
 const simColor = (v: number) => (v >= 80 ? "#1F5FBF" : v >= 60 ? "#6E95D3" : "#B8C4D6");
 
 interface Result { p: Player; overall: number; dims?: Record<Dim, number>; gaps?: Record<string, number | null> }
@@ -33,13 +35,19 @@ export default function Similar({ ctx }: { ctx: Ctx }) {
   const [atLeast, setAtLeast] = useState(false);
   const [focusOnly, setFocusOnly] = useState(true);
   const [minMinutes, setMinMinutes] = useState(375);
+  // results only from players in the transfer portal (on by default); the reference can be anyone
+  const hasTransfers = !!meta.transfers;
+  const [portalSetting, setPortalSetting] = useState(() => localStorage.getItem(PORTAL_KEY) !== "0");
+  const portalOnly = hasTransfers && portalSetting;
+  const setPortalOnly = (v: boolean) => { localStorage.setItem(PORTAL_KEY, v ? "1" : "0"); setPortalSetting(v); };
   const cats = ref ? categoriesFor(meta, ref.group).map((c) => c.name) : [];
   const catW = (c: string) => catWeights[c] ?? 2;
   const file = ref && mode === "style" ? `similarity_${gender}_${meta.group_slugs[ref.group]}.json` : null;
   const { data: sim, error } = useJSON<SimilarityFile>(file);
   const watch = ctx.shortlist.map((k) => data.byKey.get(k)).filter((p): p is Player => !!p);
 
-  const keep = (p: Player) => !!ref && p.player_id !== ref.player_id && p.minutes >= minMinutes && (!focusOnly || p.year === meta.focus_year);
+  const keep = (p: Player) => !!ref && p.player_id !== ref.player_id && p.minutes >= minMinutes && (!focusOnly || p.year === meta.focus_year) &&
+    (!portalOnly || p.transfer_status === "portal");
 
   const results = useMemo(() => {
     const out: Result[] = [];
@@ -60,7 +68,7 @@ export default function Similar({ ctx }: { ctx: Ctx }) {
       }
     }
     return out.sort((a, b) => b.overall - a.overall).slice(0, SHOW);
-  }, [sim, ref, mode, weights, catWeights, atLeast, focusOnly, minMinutes, data, meta]);  // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sim, ref, mode, weights, catWeights, atLeast, focusOnly, portalOnly, minMinutes, data, meta]);  // eslint-disable-line react-hooks/exhaustive-deps
 
   const missing = mode === "style" && sim && ref && !sim.keys.includes(ref.key);
   const loading = mode === "style" && !sim && !error;
@@ -94,6 +102,7 @@ export default function Similar({ ctx }: { ctx: Ctx }) {
               <div>
                 <button type="button" className="link strong big" onClick={() => ctx.openProfile(ref)}>{ref.name}</button>
                 {ctx.shortlist.includes(ref.key) && <span className="tag watch-tag">★ watchlist</span>}
+                <TransferBadge status={ref.transfer_status} events={data.transfers.get(ref.player_id)} />
                 <div className="muted">{ref.team ?? "—"} · {singular(ref.group)} · Fall {ref.year} · {minutesText(ref.minutes)} min</div>
                 <div className="chips">
                   {mode === "style"
@@ -123,6 +132,11 @@ export default function Similar({ ctx }: { ctx: Ctx }) {
             <Segmented label="Minimum minutes" value={minMinutes} onChange={setMinMinutes} options={[150, 375, 750].map((m) => ({ value: m, label: `${m}+` }))} />
           </div>
           <label className="check"><input type="checkbox" checked={focusOnly} onChange={(e) => setFocusOnly(e.target.checked)} /> Fall {meta.focus_year} players only</label>
+          {hasTransfers && (
+            <label className="check" title="The reference player can be anyone; only the results are limited to players in the portal">
+              <input type="checkbox" checked={portalSetting} onChange={(e) => setPortalOnly(e.target.checked)} /> Only players in the transfer portal
+            </label>
+          )}
           {mode === "quality" && (
             <label className="check"><input type="checkbox" checked={atLeast} onChange={(e) => setAtLeast(e.target.checked)} /> Only players scoring at least as high in every index that counts</label>
           )}
@@ -157,6 +171,7 @@ export default function Similar({ ctx }: { ctx: Ctx }) {
                     <div>
                       <button type="button" className="link strong" onClick={() => ctx.openProfile(m.p)}>{m.p.name}</button>
                       {m.p.was_reconstructed && <span className="badge est">est.</span>}
+                      <TransferBadge status={m.p.transfer_status} events={data.transfers.get(m.p.player_id)} />
                       <div className="muted small">{m.p.team ?? "—"} · {m.p.year} · {minutesText(m.p.minutes)} min</div>
                     </div>
                   </div>
@@ -195,7 +210,7 @@ export default function Similar({ ctx }: { ctx: Ctx }) {
             ))}
           </tbody>
         </table>
-        {!loading && results.length === 0 && !missing && !error && <p className="empty">No players match.</p>}
+        {!loading && results.length === 0 && !missing && !error && <p className="empty">No players match{portalOnly ? " among players in the transfer portal (untick \"Only players in the transfer portal\" to see everyone)" : ""}.</p>}
         {loading && <p className="empty">Loading…</p>}
       </div>
     </div>

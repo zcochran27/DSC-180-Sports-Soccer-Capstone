@@ -7,12 +7,17 @@ import { oppTitle, ordinal } from "../components/OppStrength";
 import PercentileBar from "../components/PercentileBar";
 import PlayerSearch from "../components/PlayerSearch";
 import Radar, { radarAxes } from "../components/Radar";
+import { TransferPanel } from "../components/Transfers";
 import { ageText, BLUE, genderLabel, heightText, minutesText, pctColor, singular } from "../lib/format";
 
 export default function Profile({ ctx }: { ctx: Ctx }) {
   const { meta, data } = ctx;
-  const fallback = useMemo(() => data.rows.filter((p) => p.year === meta.focus_year && p.group === "Central Midfielders")
-    .sort((a, b) => (b.pct.vaep_p90 ?? 0) - (a.pct.vaep_p90 ?? 0))[0], [data, meta]);
+  // no player picked yet: the best central midfielder (VAEP per 90) who is in the transfer portal, else the best overall
+  const fallback = useMemo(() => {
+    const pool = data.rows.filter((p) => p.year === meta.focus_year && p.group === "Central Midfielders")
+      .sort((a, b) => (b.pct.vaep_p90 ?? 0) - (a.pct.vaep_p90 ?? 0));
+    return pool.find((p) => p.transfer_status === "portal") ?? pool[0];
+  }, [data, meta]);
   const p = ctx.selected ?? fallback;
   const [compareKey, setCompareKey] = useState<string | null>(null);
   const compare = compareKey ? data.byKey.get(compareKey) ?? null : null;
@@ -47,9 +52,9 @@ export default function Profile({ ctx }: { ctx: Ctx }) {
             <span className="tag">{genderLabel(p.gender)}</span>
             {ctx.version === "raw" && <span className="tag raw-flag" title="Raw per-90 values, percentiles and scores: no context adjustment or low-minute estimate">raw stats</span>}
             {p.was_reconstructed && <span className="badge est" title="150–750 minutes: low-minute ridge estimate">estimated season</span>}
-            {p.transfer_status === "confirmed" && <span className="tag transfer confirmed" title="Listed on a TopDrawerSoccer transfer tracker">Confirmed transfer</span>}
-            {p.transfer_status === "committed" && <span className="tag transfer committed" title="FieldLevel shows the player has committed to a new school">Committed</span>}
-            {p.transfer_status === "portal" && <span className="tag transfer portal" title="FieldLevel transfer portal announcement still up; not committed">In transfer portal</span>}
+            {p.transfer_status === "confirmed" && <span className="tag transfer confirmed" title="Enrolled at a new school (NCAA Transfer Portal)">Confirmed transfer</span>}
+            {p.transfer_status === "committed" && <span className="tag transfer committed" title="Signed with a new school (NCAA Transfer Portal)">Committed</span>}
+            {p.transfer_status === "portal" && <span className="tag transfer portal" title="In the NCAA Transfer Portal, not placed yet">In transfer portal</span>}
           </div>
           <h1 className="player-name">{p.name}</h1>
           <div className="team-line">
@@ -130,52 +135,6 @@ export default function Profile({ ctx }: { ctx: Ctx }) {
         </aside>
       </div>
     </div>
-  );
-}
-
-const SOURCE_NAME = { tds: "TopDrawerSoccer", fieldlevel: "FieldLevel" } as const;
-const EVENT_LABEL = { confirmed: "Confirmed transfer", committed: "Committed", portal: "In portal", withdrawn: "Announcement taken down" } as const;
-const MATCH_NOTE: Record<string, string> = {
-  "team+fuzzy": "Matched on school and a similar name spelling",
-  name_unique: "Matched on name only (school not in our data)",
-  override: "Matched by hand",
-};
-
-function dateText(d: string | null): string {
-  return d ? new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "";
-}
-
-// Transfer news for the player: confirmed moves (TopDrawerSoccer trackers) and portal announcements (FieldLevel).
-function TransferPanel({ events }: { events: TransferEvent[] }) {
-  return (
-    <section className="panel transfers-panel">
-      <h2>Transfer news</h2>
-      {events.map((e, i) => (
-        <div key={`${e.source}-${i}`} className="transfer-event">
-          <div className="transfer-head">
-            <span className={`badge transfer ${e.status}`}>{EVENT_LABEL[e.status]}</span>
-            <span className="muted small">{SOURCE_NAME[e.source]}{e.event_date ? ` · ${dateText(e.event_date)}` : ""}{e.position ? ` · ${e.position}` : ""}</span>
-            {e.url && <a className="small" href={e.url} target="_blank" rel="noreferrer">{e.source === "tds" ? (e.title ?? "Tracker") : "Announcement"} ↗</a>}
-          </div>
-          <div className="transfer-move">
-            {e.from_logo && <img src={e.from_logo} alt="" className="crest" />}
-            <b>{e.from_school ?? "—"}</b>
-            {e.level && <span className="muted small">({e.level})</span>}
-            <span className="muted">→</span>
-            {e.to_logo && <img src={e.to_logo} alt="" className="crest" />}
-            <b>{e.to_school ?? (e.status === "portal" ? "open" : "—")}</b>
-            {e.eligibility && <span className="muted small">· {e.eligibility}</span>}
-          </div>
-          {e.statement && (
-            <details className="statement">
-              <summary>Player's statement</summary>
-              <p>{e.statement}</p>
-            </details>
-          )}
-          {MATCH_NOTE[e.match_method] && <p className="muted small">{MATCH_NOTE[e.match_method]}: check the source before relying on it.</p>}
-        </div>
-      ))}
-    </section>
   );
 }
 

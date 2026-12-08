@@ -42,7 +42,15 @@ PLAYER_COLUMNS = (["player_id", "year", "gender", "group", "name", "team", "team
 TREND_COLUMNS = ["player_id", "year", "group", "team", "minutes", "was_reconstructed", "opp_pct"]
 TRANSFER_FIELDS = ["source", "status", "event_date", "title", "url", "position", "from_school", "to_school",
                    "from_logo", "to_logo", "level", "eligibility", "statement", "committed", "match_method"]
-NO_DATA_COLUMNS = ["player_id", "name", "photo", "team", "team_logo", "role", "last_year", "transfer_status"]
+# Every NCAA Transfer Portal field, exported with each portal entry
+PORTAL_FIELDS = ["portal_year", "portal_status", "ncaa_id", "conference", "last_updated", "notification_date",
+                 "ok_to_contact", "contact_restrictions", "grad_transfer", "expected_graduation", "postgraduate",
+                 "eligibility_model", "eligibility_start", "eligibility_end", "receiving_aid", "aid_cancelled_code",
+                 "recruited", "previously_attended_4yr", "transferred_in_4yr", "prior_exception", "exception_type",
+                 "exception_date", "app_postseason_ban", "multiple_transfers", "to_org_id", "matriculated_date",
+                 "matriculated_year", "mat_enrolled_full_time", "mat_receiving_aid"]
+NO_DATA_COLUMNS = ["player_id", "name", "photo", "team", "team_logo", "role", "last_year", "transfer_status",
+                   "in_wyscout"]
 
 
 def slug(text):
@@ -123,13 +131,39 @@ def load_transfers(con):
         status = con.execute("SELECT player_id, status AS transfer_status FROM transfers.player_transfer_status").df()
         events = con.execute("SELECT * FROM transfers.player_transfer_events "
                              "ORDER BY player_id, event_date DESC NULLS LAST").df()
-        updated = con.execute("SELECT greatest((SELECT max(last_seen) FROM transfers.tds_transfers), "
-                              "(SELECT max(scraped_at) FROM transfers.fieldlevel_announcements))").fetchone()[0]
+        updated, snapshot = con.execute("""
+            SELECT (SELECT max(last_seen) FROM transfers.portal_transfers),
+                   (SELECT max(snapshot_date) FROM transfers.portal_transfers)""").fetchone()
     except duckdb.CatalogException:
         empty = pd.DataFrame({"player_id": pd.Series(dtype="int64"), "transfer_status": pd.Series(dtype=object)})
         return empty, empty[["player_id"]], None
     from transfers.match import PORTAL_DAYS
-    return status, events, {"updated": _clean(updated), "portal_days": PORTAL_DAYS}
+    try:                                          # portal players not linked to Wyscout: player_id = -ncaa_id
+        unlinked = con.execute("SELECT -ncaa_id AS player_id, * FROM transfers.portal_unlinked_events "
+                               "WHERE ncaa_id IS NOT NULL ORDER BY ncaa_id, event_date DESC NULLS LAST").df()
+        events = pd.concat([events, unlinked.drop(columns="ncaa_id").assign(ncaa_id=unlinked["ncaa_id"])],
+                           ignore_index=True)
+    except duckdb.CatalogException:
+        pass
+    return status, events, {"updated": _clean(updated), "portal_snapshot": _clean(snapshot),
+                            "portal_days": PORTAL_DAYS}
+
+
+def unlinked_people(events):
+    """NCAA Transfer Portal players not in Wyscout (negative player_id) whose newest entry, made within PORTAL_DAYS,
+    is not a withdrawal: listed with the no-data players, named from the portal and with their outgoing school."""
+    from transfers.match import PORTAL_DAYS
+    part = events[events["player_id"] < 0]
+    if part.empty:
+        return pd.DataFrame(columns=NO_DATA_COLUMNS + ["gender"])
+    latest = part.sort_values("event_date", ascending=False, na_position="last").groupby("player_id").head(1)
+    since = pd.Timestamp.today().normalize() - pd.Timedelta(days=PORTAL_DAYS)
+    latest = latest[(latest["status"] != "withdrawn") & (pd.to_datetime(latest["event_date"]) >= since)]
+    return pd.DataFrame({
+        "player_id": latest["player_id"], "gender": latest["gender"],
+        "name": latest["player_name"].str.title(), "photo": None, "team": latest["from_school"],
+        "team_logo": latest["from_logo"], "role": None, "last_year": None, "transfer_status": latest["status"],
+        "in_wyscout": False})
 
 
 def transfer_people(con):
@@ -148,6 +182,7 @@ def transfer_people(con):
         LEFT JOIN latest l ON l.player_id = s.player_id
         LEFT JOIN wyscout.teams t ON t.team_id = l.team_id""").df()
     people["name"] = [players.display_name(r) for r in people.to_dict("records")]
+    people["in_wyscout"] = True
     people["photo"] = people["photo"].where(~people["photo"].fillna("").str.contains(players.DEFAULT_PHOTO), None)
     return people
 
@@ -155,8 +190,13 @@ def transfer_people(con):
 def transfer_events(events, player_ids):
     """{player_id: [event, ...]} (newest first) for the players in one file."""
     part = events[events["player_id"].isin(set(player_ids))]
-    return {str(int(pid)): [{k: _clean(v) for k, v in zip(TRANSFER_FIELDS, row)}
-                            for row in grp[TRANSFER_FIELDS].itertuples(index=False)]
+    fields = TRANSFER_FIELDS + [f for f in PORTAL_FIELDS if f in part.columns]
+
+    def event(row):
+        out = {k: _clean(v) for k, v in zip(fields, row)}
+        return out if out["source"] == "portal" else {k: out[k] for k in TRANSFER_FIELDS}
+
+    return {str(int(pid)): [event(row) for row in grp[fields].itertuples(index=False)]
             for pid, grp in part.groupby("player_id")}
 
 
@@ -179,7 +219,8 @@ def run(con=None, verbose=True):
     status, transfer_rows, transfer_info = load_transfers(con)
     rows = rows.merge(status, on="player_id", how="left", validate="many_to_one")
     rows["transfer_status"] = rows["transfer_status"].astype(object).where(rows["transfer_status"].notna(), None)
-    people = transfer_people(con) if transfer_info else pd.DataFrame(columns=NO_DATA_COLUMNS + ["gender"])
+    people = (pd.concat([transfer_people(con), unlinked_people(transfer_rows)], ignore_index=True) if transfer_info
+              else pd.DataFrame(columns=NO_DATA_COLUMNS + ["gender"]))
     write("meta.json", {**meta(rows), "index_weights": weights, "transfers": transfer_info})
 
     pct_cols = [f"pct_{s}" for s in sg.STATS]

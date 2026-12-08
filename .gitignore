@@ -21,3 +21,6 @@ dashboard/web/dist/
 dashboard/web/public/data/
 dashboard/web/*.tsbuildinfo
 dashboard/web/.wrangler/
+
+# NCAA Transfer Portal exports: compliance-system data on student-athletes, never committed (loaded into MotherDuck)
+data/transfer_portal/

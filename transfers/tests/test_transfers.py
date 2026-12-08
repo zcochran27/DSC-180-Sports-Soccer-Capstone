@@ -1,105 +1,9 @@
-"""Tests for the transfer scrapers' parsing and the player / school matching (no network, no database)."""
+"""Tests for reading NCAA Transfer Portal exports and the player / school matching (no network, no database)."""
 from datetime import date
 
 import pandas as pd
 
-from transfers import fieldlevel, match, schools, tds
-
-TRACKER_HTML = """
-<html><body>
-<h1 class="title-context">Women's DI Transfer Tracker: Winter 2026</h1>
-<div class="col-auto date"><span>November 30, 2026</span></div>
-<table><tr><td>Something else</td></tr></table>
-<table border="5"><tbody>
-<tr><td><strong>Name</strong></td><td><strong>Outgoing College</strong></td><td><strong>Incoming College</strong></td></tr>
-<tr><td>F Natalie Wagner</td><td><a href="/college-soccer/college-soccer-details/women/arkansas/clgid-1">Arkansas</a>&nbsp;</td>
-    <td>Auburn(w)</td></tr>
-<tr><td>M/D <a href="/college-soccer/college-player-profile/x/pid-9">Ana  Lopez</a></td><td>Trevecca Nazarene</td>
-    <td><a href="/college-soccer/college-soccer-details/women/ucla/clgid-2">UCLA</a></td></tr>
-<tr><td>AJ Smith</td><td>Duke</td><td>Stanford</td></tr>
-<tr><td></td><td></td><td></td></tr>
-</tbody></table>
-</body></html>
-"""
-
-INDEX_HTML = """
-<a href="/college-soccer-articles/mens-di-transfer-tracker -winter-2026_aid56680"> </a>
-<a href="/college-soccer-articles/mens-di-transfer-tracker:-winter-2026_aid56680">Men's DI Transfer Tracker: Winter 2026</a>
-<a href="/college-soccer-articles/womens-di-transfer-tracker:-winter-2026_aid56681">Women's DI Transfer Tracker</a>
-<a href="/college-soccer-articles/mens-team-of-the-week:-dec-1_aid56702">Men's Team of the Week</a>
-"""
-
-DETAIL_TEXT = """Discover
-Log in
-Transfer portal announcement
-2:54
-Highlights
-1/6
-Kailyn Jackson • 11/16/25
-HS 2024 • Committed • F, M • 3.85 GPA
-Wichita, KS
-I am officially in the transfer portal.
-
-I have two years of eligibility.
-
-Transfer from
-
-Southern University
-NCAA D1 in Baton Rouge, LA
-2 years eligibility left
-Child Development
-Share
-More transfer portal announcements
-Someone Else • Yesterday
-"""
-
-
-def test_tracker_rows_positions_and_schools():
-    info, rows = tds.parse_tracker(TRACKER_HTML, "https://x/womens-di-transfer-tracker:-winter-2026_aid56681")
-    assert info["gender"] == "female" and info["article_id"] == 56681
-    assert info["published_date"] == date(2026, 11, 30)
-    assert rows["player_name"].tolist() == ["Natalie Wagner", "Ana Lopez", "AJ Smith"]
-    assert rows["position"].tolist()[:2] == ["F", "M/D"] and pd.isna(rows["position"].iloc[2])   # AJ is a name
-    assert rows["to_school"].tolist() == ["Auburn", "UCLA", "Stanford"]                         # (w) removed
-    assert rows["from_url"].iloc[0].startswith("https://www.topdrawersoccer.com/")
-    assert rows["player_url"].iloc[1].endswith("pid-9")
-    assert rows["source_id"].is_unique
-
-
-def test_find_trackers_keeps_linked_text_version():
-    found = tds.find_trackers(INDEX_HTML)
-    assert set(found) == {56680, 56681}
-    assert ":-winter" in found[56680]
-
-
-def test_fieldlevel_detail_text():
-    row = fieldlevel.parse_detail_text(DETAIL_TEXT, date(2026, 12, 7))
-    assert row["player_name"] == "Kailyn Jackson"
-    assert row["posted_date"] == date(2025, 11, 16)
-    assert row["grad_year"] == 2024 and row["committed"] is True and row["position"] == "F, M"
-    assert row["hometown"] == "Wichita, KS"
-    assert row["statement"] == "I am officially in the transfer portal.\n\nI have two years of eligibility."
-    assert row["from_school"] == "Southern University"
-    assert (row["from_level"], row["from_location"]) == ("NCAA D1", "Baton Rouge, LA")
-    assert row["eligibility"] == "2 years eligibility left" and row["major"] == "Child Development"
-
-
-def test_fieldlevel_dates():
-    today = date(2026, 12, 7)
-    assert fieldlevel.parse_date("Yesterday", today) == date(2026, 12, 6)
-    assert fieldlevel.parse_date("Dec 5", today) == date(2026, 12, 5)
-    assert fieldlevel.parse_date("Dec 25", today) == date(2025, 12, 25)          # not in the future
-    assert fieldlevel.parse_date("11/24/25", today) == date(2025, 11, 24)
-    assert fieldlevel.parse_date("3h ago", today) == today
-
-
-def test_fieldlevel_ids_and_org():
-    html = ('<a href="/app/portal-announcements/a.b/soccermen/4158">x</a>'
-            '<a href="/app/portal-announcements/c.d/soccerwomen/4150">y</a>'
-            '<a href="/app/organization/subr/soccerwomen/overview">Southern</a>')
-    assert fieldlevel.ids_in(html, "soccermen") == [4158]
-    assert fieldlevel.org_from_html(html) == ("subr", "soccerwomen")
-
+from transfers import match, portal, schools
 
 def test_name_key():
     assert match.name_key("Cal L'Hommedieu Jr.") == "cal lhommedieu"
@@ -171,6 +75,106 @@ def test_roster_only_fallback_needs_a_d1_outgoing_school():
     assert match.match_entry(entry, people, ids, {"male": roster}, d1_teams={3, 4})[1] == "unmatched"
 
 
-def test_listing_card_committed():
-    assert fieldlevel.card_committed("Luke Linville • Yesterday\nHS 2025 · Committed · F, M\nCold Spring, KY\nTransfer from")
-    assert not fieldlevel.card_committed("Sam Jones • Dec 5\nHS 2024 · GK\nMuncie, IN\nI am committed to growing.\nTransfer from")
+# NCAA Transfer Portal export: made-up rows only (the real files are compliance data and stay out of git)
+DETAILS_HEAD = ",".join(portal.DETAILS)
+SUMMARY_HEAD = ",".join(portal.SUMMARY)
+
+
+def details_row(tid, ncaa, first, status, sport="Men's Soccer", notified="12/07/0026", to_org=""):
+    values = {c: "" for c in portal.DETAILS}
+    values.update({"Transfer ID": tid, "NCAA ID": ncaa, "First Name": first, "Last Name": "Testplayer",
+                   "Portal Year": "2026-27", "Institution (From)": "Example State University",
+                   "Conference": "Test Conference ", "Status": status, "Date Entered Portal": "2026-12-08",
+                   "Last Updated": "2026-12-08", "OK to Contact": "Y", "Grad Transfer": "N",
+                   "Prior Exception": "-", "Sports": sport, "Notification Date": notified, "To Org ID": to_org,
+                   "Matriculated Date": "01/16/2027 11:51 AM" if status == "Matriculated" else ""})
+    return ",".join(f'"{values[c]}"' for c in portal.DETAILS)
+
+
+def summary_row(tid):
+    values = {c: "" for c in portal.SUMMARY}
+    values.update({"transferId": tid, "fromInstitutionName": "Example State College", "orgId": "900",
+                   "initiatedDate": "2026-12-08T13:39:23.772292", "multipleTransfers": "N", "division": "1"})
+    return ",".join(f'"{values[c]}"' for c in portal.SUMMARY)
+
+
+def write_export(tmp_path):
+    summary = tmp_path / "ncaa_transfer_portal_D1_MSO_2026-12-08.csv"
+    details = tmp_path / "ncaa_transfer_portal_D1_MSO_details_2026-12-08.csv"
+    summary.write_text("\n".join([SUMMARY_HEAD] + [summary_row(i) for i in ("1", "2", "3")]), encoding="utf-8")
+    details.write_text("\n".join([DETAILS_HEAD,
+                                  details_row("1", "111", "ANA", "Incomplete"),
+                                  details_row("2", "222", "BEN", "Matriculated", notified="11/30/2203", to_org="901"),
+                                  details_row("3", "333", "CAL", "Incomplete", sport="Men's Cross Country")]),
+                       encoding="utf-8")
+    return summary, details
+
+
+def test_portal_export_join_types_and_fixes(tmp_path):
+    write_export(tmp_path)
+    summary, details, day = portal.find_export(tmp_path)
+    assert day == date(2026, 12, 8)
+    frame = portal.read_export(summary, details).set_index("transfer_id")
+    assert list(frame.index) == [1, 2]                                   # cross country row dropped
+    assert frame.loc[1, "notification_date"] == date(2026, 12, 7)       # '0026' read as 2026
+    assert pd.isna(frame.loc[2, "notification_date"])                    # 2203 is a typo: blanked
+    assert frame.loc[1, "status"] == "portal" and frame.loc[2, "status"] == "confirmed"
+    assert frame.loc[1, "ok_to_contact"] and not frame.loc[1, "grad_transfer"]
+    assert pd.isna(frame.loc[1, "prior_exception"])                      # '-' -> NA
+    assert frame.loc[1, "conference"] == "Test Conference"
+    assert frame.loc[1, "from_school"] == "Example State College"        # the name at the time
+    assert frame.loc[2, "to_org_id"] == 901 and frame.loc[2, "matriculated_at"].year == 2027
+    assert frame.loc[1, "snapshot_date"] == date(2026, 12, 8)
+
+
+def test_same_ncaa_id_links_other_portal_entries():
+    rows = pd.DataFrame({"source": ["portal"] * 4, "source_id": ["1", "2", "3", "4"],
+                         "ncaa_id": [10, 10, 20, 20]})
+    links = pd.DataFrame({"source": ["portal"] * 4, "source_id": ["1", "2", "3", "4"],
+                          "player_id": [7, None, 8, None], "match_method": ["team+exact", "unmatched",
+                                                                             "name_unique", "unmatched"],
+                          "match_score": [1.0, None, 0.6, None]})
+    out = match.same_player(links, rows).set_index("source_id")
+    assert out.loc["2", "player_id"] == 7 and out.loc["2", "match_method"] == "ncaa_id"
+    assert pd.isna(out.loc["4", "player_id"])                            # name-only matches are not spread
+
+
+def test_legal_names_against_playing_names():
+    def within(a, b):
+        return match.words_within(match.name_key(a), match.name_key(b))
+    # made-up names (the repo is public: never use real portal entries here)
+    assert within("Mateo Lorca Ibarra", "Mateo Lorca")                    # two surnames
+    assert within("Kofi Ansah", "Yaw Kofi Ansah")                         # goes by a second given name
+    assert within("Maximiliano Ferro Diaz", "Maxi Ferro")                 # short first name
+    assert within("Anthony Calloway", "Tony Calloway")                    # nickname
+    assert within("Jonas Braaten", "Jonas Eik Bråten")                    # aa = å
+    assert within("Tesfay Gebre", "Gebre Tesfay")                         # first / last swapped
+    assert not within("Owen Pellerin", "Cole Pellerin")                   # brothers
+    assert not within("Pau Serra Marti", "Pau Martin")                    # only the first name is exact
+    assert not within("Daniel O'Hare", "Aiden O'Hare")
+
+
+def test_womens_export_blank_sport_and_summary_only_rows(tmp_path):
+    # the women's details leave Sports blank; one transfer is only in the summary, one only in the details
+    summary_rows = []
+    for tid in ("1", "4"):
+        values = {c: "" for c in portal.SUMMARY}
+        values.update({"transferId": tid, "fromInstitutionName": "Example College", "sports": "Women's Soccer (D1, X)"})
+        summary_rows.append(values)
+    head = list(portal.SUMMARY) + [c for c in portal.SUMMARY_FALLBACK if c not in portal.SUMMARY]
+    summary_rows[1].update({"ncaaId": "444", "firstName": "DANA", "lastName": "Testplayer",
+                            "academicYearString": "2026-27", "statusDescription": "Incomplete",
+                            "initiatedDate": "2026-12-01T09:00:00", "okToContact": "Y"})
+    summary = tmp_path / "ncaa_transfer_portal_D1_WSO_2026-12-08.csv"
+    summary.write_text("\n".join([",".join(head)] + [",".join(f'"{r.get(c, "")}"' for c in head)
+                                                       for r in summary_rows]), encoding="utf-8")
+    details = tmp_path / "ncaa_transfer_portal_D1_WSO_details_2026-12-08.csv"
+    details.write_text("\n".join([DETAILS_HEAD, details_row("1", "111", "ANA", "Incomplete", sport=""),
+                                  details_row("2", "222", "BEA", "Reactivated", sport="")]), encoding="utf-8")
+    found = portal.find_export(tmp_path, "WSO")
+    assert found and portal.find_export(tmp_path, "MSO") is None
+    frame = portal.read_export(found[0], found[1], code="WSO").set_index("transfer_id")
+    assert sorted(frame.index) == [1, 2, 4]
+    assert set(frame["gender"]) == {"female"} and frame.loc[2, "status"] == "portal"     # Reactivated
+    assert frame.loc[4, "first_name"] == "DANA" and frame.loc[4, "ok_to_contact"]
+    assert frame.loc[4, "date_entered"] == date(2026, 12, 1)

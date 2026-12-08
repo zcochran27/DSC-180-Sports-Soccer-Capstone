@@ -1,7 +1,4 @@
 # Only what python -m transfers.run needs (the daily GitHub Action installs this, not requirements.txt)
 pandas>=1.5
-requests>=2.28
 python-dotenv>=1.0
 duckdb>=1.5,<2
-beautifulsoup4>=4.12
-playwright>=1.45

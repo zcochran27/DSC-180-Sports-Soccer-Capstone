@@ -28,16 +28,33 @@ export interface Meta {
   group_slugs: Record<string, string>;
   archetypes: ArchetypeDef[];
   pool_medians: Record<string, Record<string, number | null>>;
-  transfers?: { updated: string | null; portal_days: number } | null;   // null: transfer data not exported
+  transfers?: { updated: string | null; portal_snapshot?: string | null; portal_days: number } | null;   // null: transfer data not exported
 }
 
-// portal: a FieldLevel "open to transfer" announcement that is still up, not committed; committed: FieldLevel shows a
-// commitment; confirmed: on a TopDrawerSoccer transfer tracker. An event can also be "withdrawn" (taken down).
+// From the NCAA Transfer Portal exports (men's and women's). portal: entered the portal and not placed (Incomplete);
+// committed: Signed; confirmed: Matriculated at a new school; withdrawn: withdrew from the portal. (The "tds" and
+// "fieldlevel" sources are the public sites used before the portal; they are no longer exported.)
 export type TransferStatus = "portal" | "committed" | "confirmed";
 export interface TransferEvent {
-  source: "tds" | "fieldlevel"; status: TransferStatus | "withdrawn"; event_date: string | null; title: string | null; url: string | null;
+  source: "portal" | "tds" | "fieldlevel"; status: TransferStatus | "withdrawn"; event_date: string | null; title: string | null; url: string | null;
   position: string | null; from_school: string | null; to_school: string | null; from_logo: string | null; to_logo: string | null;
   level: string | null; eligibility: string | null; statement: string | null; committed: boolean | null; match_method: string;
+  // NCAA Transfer Portal entries only (source "portal")
+  portal_year?: string | null; portal_status?: string | null; ncaa_id?: number | null; conference?: string | null;
+  last_updated?: string | null; notification_date?: string | null; ok_to_contact?: boolean | null;
+  contact_restrictions?: boolean | null; grad_transfer?: boolean | null; expected_graduation?: string | null;
+  postgraduate?: boolean | null; eligibility_model?: string | null; eligibility_start?: string | null;
+  eligibility_end?: string | null; receiving_aid?: boolean | null; aid_cancelled_code?: string | null;
+  recruited?: boolean | null; previously_attended_4yr?: boolean | null; transferred_in_4yr?: boolean | null;
+  prior_exception?: boolean | null; exception_type?: string | null; exception_date?: string | null;
+  app_postseason_ban?: boolean | null; multiple_transfers?: boolean | null; to_org_id?: number | null;
+  matriculated_date?: string | null; matriculated_year?: string | null; mat_enrolled_full_time?: boolean | null;
+  mat_receiving_aid?: boolean | null;
+}
+
+// The player's newest NCAA Transfer Portal entry (events come newest first), or undefined.
+export function latestPortal(events: TransferEvent[] | undefined): TransferEvent | undefined {
+  return events?.find((e) => e.source === "portal");
 }
 
 export interface Player {
@@ -75,10 +92,12 @@ export interface Player {
 
 export interface TrendPoint { year: number; group: string; team: string | null; minutes: number; est: boolean; pct: number | null; pctBy: Record<Version, number | null>; oppPct: number | null }
 
-// A transfer player in Wyscout with no rows in the exported seasons (too few minutes): shown as "no data available"
+// A transfer player with no rows in the exported seasons, shown as "no data available": in Wyscout with too few
+// minutes, or (in_wyscout false) an NCAA Transfer Portal player not in Wyscout, with player_id = -NCAA ID and team =
+// the outgoing school.
 export interface NoDataPlayer {
   player_id: number; name: string; photo: string | null; team: string | null; team_logo: string | null;
-  role: string | null; last_year: number | null; transfer_status: TransferStatus;
+  role: string | null; last_year: number | null; transfer_status: TransferStatus; in_wyscout?: boolean;
 }
 
 export interface PlayerData {
