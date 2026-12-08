@@ -48,7 +48,8 @@ PORTAL_FIELDS = ["portal_year", "portal_status", "ncaa_id", "conference", "last_
                  "eligibility_model", "eligibility_start", "eligibility_end", "receiving_aid", "aid_cancelled_code",
                  "recruited", "previously_attended_4yr", "transferred_in_4yr", "prior_exception", "exception_type",
                  "exception_date", "app_postseason_ban", "multiple_transfers", "to_org_id", "matriculated_date",
-                 "matriculated_year", "mat_enrolled_full_time", "mat_receiving_aid"]
+                 "matriculated_year", "mat_enrolled_full_time", "mat_receiving_aid",
+                 "hometown", "home_state", "home_country", "high_school"]     # hometown: transfers/hometowns.py
 NO_DATA_COLUMNS = ["player_id", "name", "photo", "team", "team_logo", "role", "last_year", "transfer_status",
                    "in_wyscout"]
 

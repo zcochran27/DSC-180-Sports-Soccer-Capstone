@@ -49,6 +49,8 @@ export function PortalDetails({ e }: { e: TransferEvent }) {
     ["Portal year", e.portal_year],
     ["Portal status", e.portal_status],
     ["Conference (from)", e.conference],
+    ["Hometown", e.hometown],
+    ["High school", e.high_school],
     ["Entered", dateText(e.event_date)],
     ["Last updated", dateText(e.last_updated ?? null)],
     ["Notification", dateText(e.notification_date ?? null)],

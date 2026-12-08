@@ -228,6 +228,8 @@ ul.top { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
 .portal-details dt { font-size: 11px; }
 .portal-details dd { margin: 0; color: var(--ink2); }
 .transfer-filter .hint { margin: 2px 0 0; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--muted); font-size: 12.5px; }
+.transfer-filter .home-filter { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.transfer-filter .home-filter .muted { text-transform: none; letter-spacing: 0; font-weight: 400; }
 .no-data { margin-top: 20px; }
 .no-data h2 { margin-bottom: 2px; }
 .badge.no-data-badge { color: var(--muted); background: #F3F4F6; border: 1px solid var(--line); }

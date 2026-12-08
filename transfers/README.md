@@ -56,6 +56,33 @@ python -m dashboard.export                              # put the result in the 
 repo) every day at 14:00 UTC, and can be started by hand. It needs the repository secret **`MOTHERDUCK_TOKEN`**;
 the repository variable `MOTHERDUCK_DB` is optional (default `wyscout_dev`). Run the export to refresh the dashboard.
 
+## Hometowns
+
+The portal export has no hometown, so `hometowns.py` reads it off the outgoing school's public roster page, men's and
+women's. A 2026-27 portal entry was made after the Fall 2026 season, so the player is on that school's 2026 (or 2025)
+roster, which almost every school lists with hometown and high school.
+
+```
+python -m transfers.hometowns sites      # once, and when a school's site changes: school -> site -> roster slug
+python -m transfers.hometowns scrape     # the last three portal years (--all-years for every year), then link
+python -m transfers.hometowns missing    # current portal players with no hometown, by school
+python -m transfers.hometowns set <NCAA ID> "Cleveland, Ohio" --note <url>     # one found by hand
+python -m transfers.run && python -m dashboard.export                           # put them on the dashboard
+```
+
+- **Sites:** Wikidata's NCAA D1 athletics programs and their websites, matched on the university's name and aliases.
+  `athletics_sites.csv` (committed: school sites only, no player data) overrides it: a site, a roster slug
+  (`soc`), a URL template (`.../roster/?season={yy}`, `{y}` = 2024, `{yy}` = 2024-25), or `none`.
+- **Rosters**, first that lists players: SIDEARM's JSON API (`/api/v2/Rosters/bySport/<slug>?season=<year>`), then
+  the roster page (`/roster`, `/roster/<year>`, `/roster/season/<year>`, ...) read as SIDEARM cards, Nuxt page data
+  (WMT and new SIDEARM sites), a `"players": [...]` script, or a table with a Hometown column. Past seasons are read
+  once; the current one on every run. A team's seasons stop once all its portal players are found.
+- **Matching:** within the outgoing school and sport, with `match.py`'s name rules; the newest entry wins.
+- **By hand:** players the rosters miss go in `transfers.hometown_overrides` (MotherDuck, not the repo: a list of
+  portal NCAA IDs or names must not be public). Harvard's and Bradley's sites refuse scripts some or all of the time.
+- **Places:** `home_state` is a US state code from AP / postal / full names ("Calif.", "CA", "California");
+  others get `home_country` ("Canada" for provinces). The finder's Home state filter uses them.
+
 ## Tables (`transfers.`)
 
 | Table | Key | Contents |
@@ -67,6 +94,10 @@ the repository variable `MOTHERDUCK_DB` is optional (default `wyscout_dev`). Run
 | `player_transfer_links` | `source, source_id` | Rebuilt every run: each entry's matched `player_id`, school team ids, method and score |
 | `player_transfer_events` (view) | | Linked portal entries with every portal column, schools and crests |
 | `portal_unlinked_events` (view) | | Portal entries of players not linked to Wyscout, by NCAA ID |
+| `athletics_sites` | `org_id` | Each portal school's athletics site and men's / women's roster slug (Wikidata + `athletics_sites.csv`) |
+| `roster_pages`, `roster_players` | `org_id, sport_code, season` (+ `name_key`) | Roster seasons read from the school sites, and their players' hometown, high school, previous school |
+| `hometown_overrides` | `ncaa_id` | Hometowns found by hand (`hometowns set`) |
+| `portal_hometowns` | `ncaa_id` | Rebuilt by `hometowns link`: one hometown per portal player, with `home_state` (US code) and `home_country` |
 | `player_transfer_status` (view) | `player_id` | Status from the newest portal entry (see above) and its OK to contact |
 | `tds_*`, `fieldlevel_announcements` | | The old public-site scrapes, no longer updated or used |
 

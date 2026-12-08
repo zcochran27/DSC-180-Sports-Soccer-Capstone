@@ -81,3 +81,65 @@ CREATE TABLE IF NOT EXISTS transfers.ncaa_orgs (
 -- added when the women's export arrived (both sports in one table)
 ALTER TABLE transfers.portal_transfers ADD COLUMN IF NOT EXISTS gender VARCHAR;       -- 'male' / 'female'
 ALTER TABLE transfers.portal_transfers ADD COLUMN IF NOT EXISTS sport_code VARCHAR;   -- 'MSO' / 'WSO'
+
+-- Hometowns of portal players, from the schools' public roster pages (python -m transfers.hometowns; hometowns.py).
+-- Each portal school's athletics site and soccer roster (slug like 'mens-soccer', a URL template with {y} / {yy},
+-- or 'none'): from Wikidata, with transfers/athletics_sites.csv overriding it by hand.
+CREATE TABLE IF NOT EXISTS transfers.athletics_sites (
+    org_id          BIGINT PRIMARY KEY,      -- NCAA org id (portal_transfers.from_org_id)
+    school          VARCHAR,
+    site            VARCHAR,
+    men_roster      VARCHAR,
+    women_roster    VARCHAR,
+    source          VARCHAR,                 -- wikidata / hand / unknown
+    checked_at      TIMESTAMP
+);
+-- Every roster season read (n_players 0: nothing found there).
+CREATE TABLE IF NOT EXISTS transfers.roster_pages (
+    org_id          BIGINT,
+    sport_code      VARCHAR,                 -- MSO / WSO
+    season          INTEGER,                 -- fall season
+    url             VARCHAR,
+    method          VARCHAR,                 -- sidearm_api / page
+    n_players       INTEGER,
+    fetched_at      TIMESTAMP,
+    PRIMARY KEY (org_id, sport_code, season)
+);
+-- The players on those rosters, as the school lists them.
+CREATE TABLE IF NOT EXISTS transfers.roster_players (
+    org_id          BIGINT,
+    sport_code      VARCHAR,
+    season          INTEGER,
+    name_key        VARCHAR,                 -- match.name_key(name)
+    name            VARCHAR,
+    hometown        VARCHAR,
+    high_school     VARCHAR,
+    previous_school VARCHAR,
+    url             VARCHAR,
+    fetched_at      TIMESTAMP,
+    PRIMARY KEY (org_id, sport_code, season, name_key)
+);
+-- Hometowns found by hand (python -m transfers.hometowns set NCAA_ID "City, State"): win over the rosters.
+CREATE TABLE IF NOT EXISTS transfers.hometown_overrides (
+    ncaa_id         BIGINT PRIMARY KEY,
+    hometown        VARCHAR,
+    high_school     VARCHAR,
+    note            VARCHAR,                 -- where it was found
+    added_at        TIMESTAMP
+);
+-- Rebuilt by `hometowns link`: one hometown per portal player (NCAA ID).
+CREATE TABLE IF NOT EXISTS transfers.portal_hometowns (
+    ncaa_id         BIGINT PRIMARY KEY,
+    roster_name     VARCHAR,                 -- the name on the roster it was matched to (to check fuzzy matches)
+    hometown        VARCHAR,                 -- 'Yorba Linda, Calif.'
+    home_state      VARCHAR,                 -- 'CA' (US only)
+    home_country    VARCHAR,                 -- 'United States', 'Canada', 'England', ...
+    high_school     VARCHAR,
+    previous_school VARCHAR,
+    source          VARCHAR,                 -- roster / hand
+    match_method    VARCHAR,                 -- exact / fuzzy / subset / override
+    org_id          BIGINT,                  -- the school whose roster gave it
+    season          INTEGER,
+    url             VARCHAR,
+    linked_at       TIMESTAMP
+);

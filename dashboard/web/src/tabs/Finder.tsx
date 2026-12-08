@@ -20,6 +20,34 @@ const FILTERS_KEY = "finder-filters";
 const STATUS_KEY = "finder-transfer-status-v2";       // v2: the default became "In portal"
 const DEFAULT_STATUSES: TransferStatus[] = ["portal"];
 const CONTACT_KEY = "finder-hide-no-contact";
+const STATES_KEY = "finder-home-states";
+const CA_KEY = "finder-california";
+type CaMode = "any" | "in" | "out";                  // the California toggle: in state / out of state (incl. abroad)
+const ABROAD = "abroad";                               // the home-state filter's "outside the US" choice
+const STATE_NAMES: Record<string, string> = {
+  AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut",
+  DE: "Delaware", DC: "District of Columbia", FL: "Florida", GA: "Georgia", HI: "Hawaii", ID: "Idaho", IL: "Illinois",
+  IN: "Indiana", IA: "Iowa", KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland",
+  MA: "Massachusetts", MI: "Michigan", MN: "Minnesota", MS: "Mississippi", MO: "Missouri", MT: "Montana",
+  NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey", NM: "New Mexico", NY: "New York",
+  NC: "North Carolina", ND: "North Dakota", OH: "Ohio", OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania",
+  RI: "Rhode Island", SC: "South Carolina", SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah",
+  VT: "Vermont", VA: "Virginia", WA: "Washington", WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming",
+  PR: "Puerto Rico", GU: "Guam", VI: "U.S. Virgin Islands",
+};
+const placeName = (code: string) => code === ABROAD ? "Outside the US" : STATE_NAMES[code] ?? code;
+
+// A portal player's hometown (from their school's roster page; the same on every entry of one NCAA ID).
+function homeOf(events: TransferEvent[] | undefined): TransferEvent | undefined {
+  return events?.find((e) => e.source === "portal" && e.hometown);
+}
+// The home-state filter's key for a player: a US state code, ABROAD, or null (no hometown found).
+function homeKey(events: TransferEvent[] | undefined): string | null {
+  const h = homeOf(events);
+  if (!h) return null;
+  if (h.home_state) return h.home_state;
+  return h.home_country && h.home_country !== "United States" ? ABROAD : null;
+}
 
 
 // The transfer-status filter (none ticked = every player; "In portal" until changed), kept in localStorage.
@@ -87,6 +115,30 @@ export default function Finder({ ctx }: { ctx: Ctx }) {
   const [hideNoContact, setHideNoContactState] = useState(() => localStorage.getItem(CONTACT_KEY) === "1");
   const setHideNoContact = (v: boolean) => { localStorage.setItem(CONTACT_KEY, v ? "1" : "0"); setHideNoContactState(v); setShown(PAGE); };
   const contactOk = (id: number) => !hideNoContact || latestPortal(data.transfers.get(id))?.ok_to_contact !== false;
+  // home states picked (none = no filter): only portal players whose school roster gives a hometown pass
+  const [homeStates, setHomeStatesState] = useState<string[]>(() => {
+    try { return JSON.parse(localStorage.getItem(STATES_KEY) ?? "[]"); } catch { return []; }
+  });
+  const setHomeStates = (v: string[]) => { localStorage.setItem(STATES_KEY, JSON.stringify(v)); setHomeStatesState(v); setShown(PAGE); };
+  const [caMode, setCaModeState] = useState<CaMode>(() => (localStorage.getItem(CA_KEY) as CaMode) ?? "any");
+  const setCaMode = (v: CaMode) => { localStorage.setItem(CA_KEY, v); setCaModeState(v); setShown(PAGE); };
+  const homeOk = (id: number) => {
+    if (homeStates.length === 0 && caMode === "any") return true;
+    const k = homeKey(data.transfers.get(id));
+    if (k === null) return false;                    // no hometown found: only shown with no home filter
+    if (caMode === "in" && k !== "CA") return false;
+    if (caMode === "out" && k === "CA") return false;
+    return homeStates.length === 0 || homeStates.includes(k);
+  };
+  // states with portal players of this gender, with counts, for the picker
+  const homeOptions = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const events of data.transfers.values()) {
+      const k = homeKey(events);
+      if (k) n.set(k, (n.get(k) ?? 0) + 1);
+    }
+    return [...n.entries()].sort((a, b) => (a[0] === ABROAD ? 1 : b[0] === ABROAD ? -1 : placeName(a[0]).localeCompare(placeName(b[0]))));
+  }, [data]);
   const [statusSetting, setStatuses] = useStatusFilter();
   const statuses = hasTransfers ? statusSetting : [];
   const toggleStatus = (st: TransferStatus) => { setStatuses(statuses.includes(st) ? statuses.filter((x) => x !== st) : [...statuses, st]); setShown(PAGE); };
@@ -128,12 +180,12 @@ export default function Finder({ ctx }: { ctx: Ctx }) {
       (!conference || p.conference === conference) &&
       matchesTeam(p.team) &&
       (statuses.length === 0 || (p.transfer_status !== null && statuses.includes(p.transfer_status))) &&
-      contactOk(p.player_id) &&
+      contactOk(p.player_id) && homeOk(p.player_id) &&
       (!q || p.name.toLowerCase().includes(q) || (p.team ?? "").toLowerCase().includes(q)) &&
       DIMS.every((d) => arch[d].length === 0 || (p.archetype[d].id !== null && arch[d].includes(p.archetype[d].id!))));
     const sign = sort.desc ? -1 : 1;
     return out.sort((a, b) => sign * ((sortCol.sortValue(a) ?? -1) - (sortCol.sortValue(b) ?? -1)));
-  }, [data, year, group, minMinutes, minHeight, hideEst, conference, teamQuery, statuses, hideNoContact, query, arch, sortCol, sort.desc]);  // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data, year, group, minMinutes, minHeight, hideEst, conference, teamQuery, statuses, hideNoContact, homeStates, caMode, query, arch, sortCol, sort.desc]);  // eslint-disable-line react-hooks/exhaustive-deps
 
   // players per transfer tag in this season and group (before the other filters), for the chip counts
   const tagCounts = useMemo(() => {
@@ -146,12 +198,12 @@ export default function Finder({ ctx }: { ctx: Ctx }) {
   const noData = useMemo(() => {
     if (statuses.length === 0 || year !== meta.focus_year || conference) return [];
     const q = query.trim().toLowerCase();
-    return data.noData.filter((p) => statuses.includes(p.transfer_status) && contactOk(p.player_id) &&
+    return data.noData.filter((p) => statuses.includes(p.transfer_status) && contactOk(p.player_id) && homeOk(p.player_id) &&
       (noDataGroups(p, data.transfers.get(p.player_id))?.includes(group) ?? true) &&
       matchesTeam(p.team) &&
       (!q || p.name.toLowerCase().includes(q) || (p.team ?? "").toLowerCase().includes(q)))
       .sort((a, b) => a.name.localeCompare(b.name));
-  }, [data, statuses, hideNoContact, year, meta.focus_year, conference, teamQuery, group, query]);  // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data, statuses, hideNoContact, homeStates, caMode, year, meta.focus_year, conference, teamQuery, group, query]);  // eslint-disable-line react-hooks/exhaustive-deps
 
   const setGroupAndReset = (g: string) => { setGroup(g); setArch({ offense: [], defense: [], passing: [] }); setShown(PAGE); };
   const toggleArch = (d: Dim, id: number) =>
@@ -159,7 +211,7 @@ export default function Finder({ ctx }: { ctx: Ctx }) {
   const sortBy = (stat: string) => setSort((s) => ({ stat, desc: s.stat === stat ? !s.desc : true }));
 
   const exportCSV = () => {
-    const header = ["name", "team", "conference", "transfer", "portal_year", "ok_to_contact", "group", "year", "minutes", "estimated", "height_cm",
+    const header = ["name", "team", "conference", "transfer", "portal_year", "ok_to_contact", "hometown", "home_state", "group", "year", "minutes", "estimated", "height_cm",
       "opp_strength_pct", "avg_opponent_elo",
       "offense_archetype", "defense_archetype", "passing_archetype",
       ...cats.map((c) => `${c.name} score`),
@@ -170,6 +222,7 @@ export default function Finder({ ctx }: { ctx: Ctx }) {
       return [
         p.name, p.team, p.conference, transferLabel(p.transfer_status, events) ?? "",
         portal?.portal_year ?? "", portal?.ok_to_contact == null ? "" : portal.ok_to_contact ? "yes" : "no",
+        homeOf(events)?.hometown ?? "", homeOf(events)?.home_state ?? "",
         p.group, p.year, Math.round(p.minutes), p.was_reconstructed ? "yes" : "no", p.height,
         p.opp_pct, p.opp_elo,
         p.archetype.offense.name, p.archetype.defense.name, p.archetype.passing.name,
@@ -198,6 +251,20 @@ export default function Finder({ ctx }: { ctx: Ctx }) {
             <label className="check small" title="Hide players whose newest NCAA Transfer Portal entry is marked not OK to contact">
               <input type="checkbox" checked={hideNoContact} onChange={(e) => setHideNoContact(e.target.checked)} /> Hide "not OK to contact"
             </label>
+            <div className="home-filter">Home state
+              <Segmented label="California" value={caMode} onChange={setCaMode}
+                options={[{ value: "any", label: "Any" }, { value: "in", label: "In California" }, { value: "out", label: "Out of state" }]} />
+              <select value="" aria-label="Add a home state" onChange={(e) => { if (e.target.value) setHomeStates([...homeStates, e.target.value]); }}>
+                <option value="">{homeStates.length ? "Add another…" : "Any (pick a state)"}</option>
+                {homeOptions.filter(([k]) => !homeStates.includes(k)).map(([k, n]) => <option key={k} value={k}>{placeName(k)} ({n})</option>)}
+              </select>
+              {homeStates.length > 0 && <div className="chips">
+                {homeStates.map((k) => (
+                  <button key={k} type="button" className="chip" aria-pressed title="Remove" onClick={() => setHomeStates(homeStates.filter((x) => x !== k))}>{placeName(k)} ×</button>
+                ))}
+              </div>}
+              <span className="muted small">Hometowns come from the schools' roster pages, for portal players only.</span>
+            </div>
             <p className="muted small hint">None picked: every player. NCAA Transfer Portal export{meta.transfers?.portal_snapshot ? ` of ${meta.transfers.portal_snapshot}` : ""}: in portal = not placed yet, committed = signed, confirmed = enrolled at a new school.</p>
           </div>
         ) : <p className="muted small">No transfer data in this export (run python -m transfers.run, then the export).</p>}
@@ -314,7 +381,7 @@ function Row({ p, ctx, columns }: { p: Player; ctx: Ctx; columns: Column[] }) {
             <button type="button" className="link strong" onClick={() => ctx.openProfile(p)}>{p.name}</button>
             {p.was_reconstructed && <span className="badge est" title="150–750 minutes: low-minute ridge estimate">est.</span>}
             <TransferBadge status={p.transfer_status} events={ctx.data.transfers.get(p.player_id)} />
-            <div className="muted small">{p.team ?? "—"} · {p.conference ?? "—"}</div>
+            <div className="muted small">{p.team ?? "—"} · {p.conference ?? "—"}{homeOf(ctx.data.transfers.get(p.player_id)) ? ` · from ${homeOf(ctx.data.transfers.get(p.player_id))!.hometown}` : ""}</div>
           </div>
         </div>
       </td>
@@ -366,7 +433,7 @@ function NoDataList({ players, ctx }: { players: NoDataPlayer[]; ctx: Ctx }) {
                           <span className="badge no-data-badge">{p.in_wyscout === false ? "Not in Wyscout" : "No data available"}</span>
                           <TransferBadge status={p.transfer_status} events={events} />
                           {e?.ok_to_contact === false && <span className="badge no-contact">Not OK to contact</span>}
-                          <div className="muted small">{p.team ?? "—"}{p.last_year ? ` · roster ${p.last_year}` : ""}{p.role ? ` · ${p.role}` : ""}{e?.eligibility ? ` · eligibility ${e.eligibility}` : ""}</div>
+                          <div className="muted small">{p.team ?? "—"}{p.last_year ? ` · roster ${p.last_year}` : ""}{p.role ? ` · ${p.role}` : ""}{e?.eligibility ? ` · eligibility ${e.eligibility}` : ""}{homeOf(events) ? ` · from ${homeOf(events)!.hometown}` : ""}</div>
                         </div>
                       </div>
                     </td>

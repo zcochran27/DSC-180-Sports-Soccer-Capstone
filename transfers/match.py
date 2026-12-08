@@ -310,7 +310,8 @@ PORTAL_COLUMNS = """p.status,
     p.recruited, p.previously_attended_4yr, p.transferred_in_4yr, p.prior_exception, p.exception_type,
     p.exception_date, p.app_postseason_ban, p.multiple_transfers, p.to_org_id,
     CAST(p.matriculated_at AS DATE) AS matriculated_date, p.matriculated_year,
-    p.mat_enrolled_full_time, p.mat_receiving_aid"""
+    p.mat_enrolled_full_time, p.mat_receiving_aid,
+    h.hometown, h.home_state, h.home_country, h.high_school"""
 
 def create_views(con):
     con.execute(f"""
@@ -319,6 +320,7 @@ def create_views(con):
         FROM transfers.player_transfer_links l
         JOIN transfers.portal_transfers p ON l.source = 'portal' AND CAST(p.transfer_id AS VARCHAR) = l.source_id
         LEFT JOIN transfers.ncaa_orgs o ON o.org_id = p.to_org_id
+        LEFT JOIN transfers.portal_hometowns h ON h.ncaa_id = p.ncaa_id
         LEFT JOIN wyscout.teams ft ON ft.team_id = l.from_team_id
         LEFT JOIN wyscout.teams tt ON tt.team_id = l.to_team_id
         WHERE l.player_id IS NOT NULL
@@ -332,6 +334,7 @@ def create_views(con):
         FROM transfers.portal_transfers p
         JOIN transfers.player_transfer_links l ON l.source = 'portal' AND l.source_id = CAST(p.transfer_id AS VARCHAR)
         LEFT JOIN transfers.ncaa_orgs o ON o.org_id = p.to_org_id
+        LEFT JOIN transfers.portal_hometowns h ON h.ncaa_id = p.ncaa_id
         LEFT JOIN wyscout.teams ft ON ft.team_id = l.from_team_id
         LEFT JOIN wyscout.teams tt ON tt.team_id = l.to_team_id
         WHERE l.player_id IS NULL

@@ -50,6 +50,8 @@ export interface TransferEvent {
   app_postseason_ban?: boolean | null; multiple_transfers?: boolean | null; to_org_id?: number | null;
   matriculated_date?: string | null; matriculated_year?: string | null; mat_enrolled_full_time?: boolean | null;
   mat_receiving_aid?: boolean | null;
+  // from the outgoing school's roster page (transfers/hometowns.py), per NCAA ID; home_state is a US state code
+  hometown?: string | null; home_state?: string | null; home_country?: string | null; high_school?: string | null;
 }
 
 // The player's newest NCAA Transfer Portal entry (events come newest first), or undefined.

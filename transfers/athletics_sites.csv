@@ -1,0 +1,47 @@
+org_id,school,site,men_roster,women_roster,note
+67,Boston College,https://bceagles.com,,,not on Wikidata as D1
+68,Boston University,https://goterriers.com,,,
+101,"California State University, Northridge",https://gomatadors.com,,,
+1014,College of Charleston,https://cofcsports.com,,,
+154,Colorado College,https://cctigers.com,,,
+156,Colorado State University,https://csurams.com,,,
+158,Columbia University-Barnard College,https://gocolumbialions.com,,,
+222,Fairleigh Dickinson University,https://fduknights.com,,,
+287,Houston Christian University,https://hcuhuskies.com,,,
+290,Howard University,https://hubison.com,,,
+311,Iowa State University,https://cyclones.com,,,
+349,Le Moyne College,https://lemoynedolphins.com,,,
+355,Liberty University,https://libertyflames.com,,,
+30136,Lindenwood University,https://lindenwoodlions.com,,,
+408,Mercyhurst University,https://hurstathletics.com,,,
+472,New Mexico State University,https://nmstatesports.com,,,
+509,Northwestern University,https://nusports.com,,,
+587,Rutgers University,https://scarletknights.com,,,
+600,Saint Francis University,https://sfuathletics.com,,,
+617,Saint Peter's University,https://saintpeterspeacocks.com,,,
+665,Southern University,https://gojagsports.com,,,
+603,St. John's University (New York),https://redstormsports.com,,,
+690,Temple University,https://owlsports.com,,,
+697,Texas A&M University,https://12thman.com,,,
+157,University of Colorado Boulder,https://cubuffs.com,,,
+235,University of Florida,https://floridagators.com,,,
+257,University of Georgia,https://georgiadogs.com,,,
+392,"University of Maryland, College Park",https://umterps.com,,,
+415,University of Miami (Florida),https://miamihurricanes.com,,soc,"WMT site, women's soccer is /sports/soc"
+470,University of New Haven,https://newhavenchargers.com,,,
+648,"University of South Carolina, Columbia",https://gamecocksonline.com,,,
+620,University of St. Thomas (Minnesota),https://tommiesports.com,msoc,wsoc,sports are msoc / wsoc; /mens-soccer redirects to softball
+756,University of Washington,https://gohuskies.com,,,
+11740,University of West Florida,https://goargos.com,,,
+766,University of West Georgia,https://uwgathletics.com,,,uwgsports.com now redirects to an unrelated site
+796,University of Wisconsin-Madison,https://uwbadgers.com,,,
+31,"University of Arkansas, Fayetteville",,,https://arkansasrazorbacks.com/sport/w-soccer/roster/?season={yy},"own platform: a table, seasons as ?season=2024-25"
+599,St. Francis College Brooklyn,,none,none,dropped athletics in 2023; the site is gone
+275,Harvard University,,,,gocrimson.com refuses scripts (Incapsula): hometowns by hand
+72,Bradley University,https://bradleybraves.com,,,"Wikidata gives bubraves.com, which refuses connections"
+434,"University of Missouri, Columbia",https://mutigers.com,,womens-soccer,www.mutigers.com does not serve the roster to scripts; mutigers.com does
+310,Iona University,https://ionagaels.com,,,icgaels.com redirects to ionagaels.com
+522,University of Oklahoma,,,soccer,"WMT site: women's soccer is /sports/soccer; season pages use ids, so only the current roster"
+315,Jacksonville State University,https://jaxstatesports.com,,womens-soccer,jsugamecocksports.com moved to jaxstatesports.com
+365,Louisiana State University,,,sc,"women's soccer is /sports/sc (WMT)"
+746,University of Virginia,,msoc,wsoc,"/sports/mens-soccer redirects to /sports/msoc (WMT)"
