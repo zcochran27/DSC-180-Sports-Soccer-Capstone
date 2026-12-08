@@ -195,7 +195,10 @@ def transfer_events(events, player_ids):
 
     def event(row):
         out = {k: _clean(v) for k, v in zip(fields, row)}
-        return out if out["source"] == "portal" else {k: out[k] for k in TRANSFER_FIELDS}
+        if out["source"] != "portal":
+            return {k: out[k] for k in TRANSFER_FIELDS}
+        # empty portal fields are left out (the page reads a missing key as null): keeps files under Pages' 25 MiB
+        return {k: v for k, v in out.items() if v is not None or k in TRANSFER_FIELDS}
 
     return {str(int(pid)): [event(row) for row in grp[fields].itertuples(index=False)]
             for pid, grp in part.groupby("player_id")}
